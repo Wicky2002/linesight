@@ -60,8 +60,8 @@ Never commit `.env`, service-account JSON or API keys. `.gitignore` already bloc
 
 | | Owns |
 |---|---|
-| [@Aeshan-Rosa](https://github.com/Aeshan-Rosa) | Time study, line planning (Gemini video + OR-Tools), alerts and Google integrations |
-| [@Lilvamp237](https://github.com/Lilvamp237) | Firebase data model, roles, manager workflows and ADK agents, audit log, inline quality check |
+| [@Aeshan-Rosa](https://github.com/Aeshan-Rosa) | Time study, line planning (Gemini video + OR-Tools), ADK role helpers, alerts (Gmail / Chat / Scheduler) |
+| [@Lilvamp237](https://github.com/Lilvamp237) | Firebase data model, roles, workflow builder, ADK agent runtime, audit log, inline quality check, Model Armor |
 | [@HasinduNimesh](https://github.com/HasinduNimesh) | Final measurement (ArUco mat + OpenCV), voice review, architecture diagram |
 | [@Wicky2002](https://github.com/Wicky2002) | Frontend and dashboard, integration, demo video, submission |
 
