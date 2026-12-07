@@ -1,0 +1,87 @@
+# LineSight
+
+**An AI helper for garment factories: faster time studies, quality checks and easier work for managers.**
+DevFest Sri Lanka 2026 · AI Kasthiram hackathon · Track 4: Future of Work
+
+LineSight uses a phone camera and Google's Gemini to do three slow jobs on a garment line. It times each worker's task from a short video and works out the standard minute value (SMV). It checks pieces against a perfect sample to catch defects and trace them to the step that caused them. It measures finished garments on a printed marker mat against the buyer's size chart. Managers see everything on one dashboard and can set up their own automatic tasks just by typing what they want ("If defects go above 3%, alert the supervisor"). ADK agents run those tasks with a small, fixed set of tools, and a person approves every big change.
+
+## What's inside
+
+| Module | What it does |
+|---|---|
+| Time study | Gemini watches a video, times every cycle and work element → SMV with rating and allowances |
+| Line planning | OR-Tools balances operations across workers; Gemini explains the result in plain words |
+| Inline quality | Piece photo + golden sample → defects, where they are, and the step that likely caused them |
+| Final measurement | ArUco marker mat + Gemini points of measure + OpenCV → cm → pass / fail / check by hand |
+| Manager workflows | Plain-language request → workflow JSON → review → ADK agent runs it, with approval for big actions |
+| Dashboard | Line speed, bottleneck, defect rate, pass rate, items to approve |
+
+Controls: user roles, human approval, an audit log, run limits, and "check by hand" when the AI isn't sure.
+
+## Repo layout
+
+```
+backend/    Python 3.11 · FastAPI · google-genai · google-adk · OR-Tools · OpenCV
+frontend/   React + Vite + TypeScript · Firebase Auth + Firestore
+docs/       architecture, demo script, submission answers, Antigravity screenshots
+samples/    test videos, photos and the printable measuring mat (Git LFS)
+scripts/    dev helpers (dev.ps1 for Windows, dev.sh for macOS/Linux)
+```
+
+## How to run
+
+You need Python 3.11+, Node 22+, and Git LFS (`git lfs install`, once).
+
+```bash
+cp .env.example .env                    # add your GEMINI_API_KEY
+cp frontend/.env.example frontend/.env  # add Firebase web config (optional for hello-world)
+```
+
+**Windows (PowerShell)**
+
+```powershell
+.\scripts\dev.ps1 setup   # venv + pip + npm install
+.\scripts\dev.ps1 smoke   # check your Gemini key: sends a short video, prints JSON
+.\scripts\dev.ps1         # backend on :8000, frontend on :5173
+.\scripts\dev.ps1 test    # backend tests
+```
+
+**macOS / Linux / Git Bash**
+
+```bash
+make setup && make smoke && make dev
+```
+
+Open http://localhost:5173. The page calls `GET /health` on the backend through the Vite proxy (`/api/*` → `:8000`).
+
+Never commit `.env`, service-account JSON or API keys. `.gitignore` already blocks them.
+
+## Team
+
+| | Owns |
+|---|---|
+| [@Aeshan-Rosa](https://github.com/Aeshan-Rosa) | Time study, line planning (Gemini video + OR-Tools), alerts and Google integrations |
+| [@Lilvamp237](https://github.com/Lilvamp237) | Firebase data model, roles, manager workflows and ADK agents, audit log, inline quality check |
+| [@HasinduNimesh](https://github.com/HasinduNimesh) | Final measurement (ArUco mat + OpenCV), voice review, architecture diagram |
+| [@Wicky2002](https://github.com/Wicky2002) | Frontend and dashboard, integration, demo video, submission |
+
+Work is tracked as issues on the project board. Each issue names a backup owner; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Built with Google AI
+
+- **Gemini API** (`google-genai`): video time studies, defect detection, points of measure, workflow generation and plain-language explanations
+- **Agent Development Kit (ADK)**: a coordinator agent plus role helpers (supervisor, quality inspector, merchandiser), each with a small fixed set of tools
+- **Gemini Live API**: voice review ("ignore cycle 3"), stretch goal
+- **Google AI Studio**: prompt testing and API keys
+- **Google OR-Tools**: line balancing
+- **Firebase** (Auth + Firestore), **Cloud Scheduler**, **Gmail / Google Chat**, **Cloud Run** (optional hosting)
+- **Model Armor**: screening workflow requests, stretch goal
+- **Google Antigravity**: used to build parts of the project (screenshots in `docs/antigravity/`)
+
+## Using AI responsibly
+
+LineSight plans work and checks clothes. It is not for watching or ranking workers. Videos are deleted once timing is done, every AI result is logged, a person approves every change, and we only claim accuracy we have measured.
+
+## License
+
+[MIT](LICENSE)
