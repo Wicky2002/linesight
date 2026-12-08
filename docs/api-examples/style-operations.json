@@ -1,0 +1,56 @@
+{
+  "style_id": "PT-01",
+  "style_name": "Polo T-shirt",
+  "operations": [
+    {
+      "id": "op1",
+      "name": "Shoulder join",
+      "smv_min": 0.45
+    },
+    {
+      "id": "op2",
+      "name": "Attach collar",
+      "smv_min": 0.85
+    },
+    {
+      "id": "op3",
+      "name": "Attach placket",
+      "smv_min": 1.2
+    },
+    {
+      "id": "op4",
+      "name": "Attach pocket",
+      "smv_min": 0.2
+    },
+    {
+      "id": "op5",
+      "name": "Sleeve attach",
+      "smv_min": 0.95
+    },
+    {
+      "id": "op6",
+      "name": "Side seam",
+      "smv_min": 0.9
+    },
+    {
+      "id": "op7",
+      "name": "Sleeve hem",
+      "smv_min": 0.55
+    },
+    {
+      "id": "op8",
+      "name": "Bottom hem",
+      "smv_min": 0.5
+    },
+    {
+      "id": "op9",
+      "name": "Label attach",
+      "smv_min": 0.25
+    },
+    {
+      "id": "op10",
+      "name": "Trim and inspect",
+      "smv_min": 0.6
+    }
+  ]
+}
