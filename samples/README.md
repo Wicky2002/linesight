@@ -1,7 +1,7 @@
 # Samples
 
 - `videos/`: 1–2 minute clips of one operation, phone held still, **no faces**. Name them `<style>-<operation>.mp4` and add stopwatch times in `videos/stopwatch.csv`.
-- `photos/`: golden samples and test pieces for the quality check, plus garment-on-mat photos for measurement. Add tape-measure readings in `photos/tape.csv`.
+- `photos/`: golden samples and test pieces for the quality check, plus garment-on-mat photos for measurement. Tape ground truth is `photos/tape.csv`; LineSight stand-in readings are `photos/linesight_measurements.json`. See `photos/FAULT_DEMO.md` for the deliberate fail sample.
 - `mat/`: the printable ArUco measuring mat (`mat.pdf` / `mat.png`) and `layout.json` (marker positions in cm). Regenerate with `python backend/scripts/generate_mat.py`.
 - `charts/`: buyer size charts with tolerances (e.g. `buyer_tshirt_m.json`) used by the measurement spec check.
 
