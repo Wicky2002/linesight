@@ -34,7 +34,9 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
         {"id": "u-manager", "name": "Nadeesha Perera", "role": "manager", "line_id": None},
         {"id": "u-sup-l1", "name": "Kasun Silva", "role": "supervisor", "line_id": "L1"},
         {"id": "u-sup-l2", "name": "Dilani Fernando", "role": "supervisor", "line_id": "L2"},
-        {"id": "u-qi", "name": "Ruwan Jayasinghe", "role": "quality_inspector", "line_id": None},
+        {"id": "u-qi", "name": "Ruwan Jayasinghe", "role": "inspector", "line_id": None},
+        {"id": "u-eng", "name": "Tharindu Rajapaksha", "role": "engineer", "line_id": None},
+        {"id": "u-admin", "name": "LineSight Admin", "role": "admin", "line_id": None},
         {"id": "u-merch", "name": "Ishara Bandara", "role": "merchandiser", "line_id": None},
         {"id": "u-maint", "name": "Chamara Weerasinghe", "role": "maintenance", "line_id": None},
     ]

@@ -37,6 +37,7 @@ COLLECTIONS = (
     "workflows",
     "workflow_runs",
     "approvals",
+    "messages",
     "audit_log",
 )
 
@@ -136,16 +137,25 @@ class MemoryStore:
         return docs[:limit] if limit else docs
 
 
+def firebase_app(project_id: str | None = None):
+    """The default firebase-admin app (Firestore + Auth), created once."""
+    import firebase_admin
+    from firebase_admin import credentials
+
+    if not firebase_admin._apps:
+        project_id = project_id or settings.firebase_project_id
+        options = {"projectId": project_id} if project_id else None
+        firebase_admin.initialize_app(credentials.ApplicationDefault(), options)
+    return firebase_admin.get_app()
+
+
 class FirestoreStore:
     """Firestore via firebase-admin. Credentials come from GOOGLE_APPLICATION_CREDENTIALS."""
 
     def __init__(self, project_id: str | None) -> None:
-        import firebase_admin
-        from firebase_admin import credentials, firestore
+        from firebase_admin import firestore
 
-        if not firebase_admin._apps:
-            options = {"projectId": project_id} if project_id else None
-            firebase_admin.initialize_app(credentials.ApplicationDefault(), options)
+        firebase_app(project_id)
         self._db = firestore.client()
 
     def get(self, collection: str, doc_id: str) -> Doc | None:

@@ -18,6 +18,12 @@ class GeminiError(RuntimeError):
 
 @lru_cache(maxsize=1)
 def _client():
+    """Shared client for synchronous calls."""
+    return new_client()
+
+
+def new_client():
+    """A fresh client. Use one per ADK run: its async connections belong to that run's event loop."""
     if not settings.gemini_api_key:
         raise GeminiError("GEMINI_API_KEY is not set. Copy .env.example to .env and add your key.")
     from google import genai

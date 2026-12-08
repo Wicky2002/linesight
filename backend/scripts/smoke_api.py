@@ -1,11 +1,16 @@
 """End-to-end check of a RUNNING backend with real Gemini and the real data store.
 
 Start the backend first (.\\scripts\\dev.ps1 or make dev), seed it, then from the repo root:
-    python backend/scripts/smoke_api.py                       # health, seed data, 3 example workflows
+    python backend/scripts/smoke_api.py                       # auth, seed data, workflows, agent runs
     python backend/scripts/smoke_api.py --golden g.jpg --piece p.jpg   # + one quality check
 
-It creates 3 draft workflows and their dry-run records each time it runs (and one
-inspection if photos are given). Exit code 0 means every check passed.
+Signing in: by default it sends X-Dev-User headers (u-manager, u-qi), which only work with
+AUTH_MODE=dev in .env. Against AUTH_MODE=firebase pass real ID tokens instead:
+    --manager-token <token> --inspector-token <token>
+
+Each run creates 3 draft workflows, dry runs, 2 live runs (queued messages + pending approvals),
+approves one batch hold, and one inspection if photos are given. Re-seed to reset B-102.
+Exit code 0 means every check passed.
 """
 
 from __future__ import annotations
@@ -27,10 +32,19 @@ EXAMPLES = [
 ]
 
 failures: list[str] = []
+AUTH: dict[str, dict[str, str]] = {}  # role -> headers
 
 
-def call(base: str, method: str, path: str, body: bytes | None = None, ctype: str = "application/json"):
-    req = urllib.request.Request(base + path, data=body, method=method, headers={"Content-Type": ctype})
+def call(
+    base: str,
+    method: str,
+    path: str,
+    body: bytes | None = None,
+    ctype: str = "application/json",
+    as_role: str | None = "manager",
+):
+    headers = {"Content-Type": ctype, **(AUTH.get(as_role, {}) if as_role else {})}
+    req = urllib.request.Request(base + path, data=body, method=method, headers=headers)
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
@@ -72,8 +86,15 @@ def main() -> int:
     parser.add_argument("--golden", type=Path, help="golden sample photo")
     parser.add_argument("--piece", type=Path, help="photo of the piece to check")
     parser.add_argument("--line", default="L1")
+    parser.add_argument("--manager-token", help="Firebase ID token of a manager (AUTH_MODE=firebase)")
+    parser.add_argument("--inspector-token", help="Firebase ID token of an inspector (AUTH_MODE=firebase)")
     args = parser.parse_args()
     base = args.base.rstrip("/")
+    for role, token, dev_user in (
+        ("manager", args.manager_token, "u-manager"),
+        ("inspector", args.inspector_token, "u-qi"),
+    ):
+        AUTH[role] = {"Authorization": f"Bearer {token}"} if token else {"X-Dev-User": dev_user}
 
     print("1. Backend")
     try:
@@ -82,6 +103,16 @@ def main() -> int:
         print(f"  FAIL  backend not reachable at {base}: {e.reason}. Start it with .\\scripts\\dev.ps1")
         return 1
     check(status == 200 and body.get("status") == "ok", "GET /health")
+
+    print("1b. Sign-in and roles")
+    status, _, _ = call(base, "POST", "/workflows/draft", b"{}", as_role=None)
+    check(status == 401, "no token -> 401", f"HTTP {status}")
+    status, me, _ = call(base, "GET", "/auth/me")
+    if not check(status == 200 and me.get("role") in ("manager", "admin"), "manager signs in", f"HTTP {status}: {me}"):
+        print("        Set AUTH_MODE=dev in .env and restart the backend, or pass --manager-token.")
+        return 1
+    status, _, _ = call(base, "POST", "/workflows/draft", b"{}", as_role="inspector")
+    check(status == 403, "inspector cannot draft workflows -> 403", f"HTTP {status}")
 
     print("2. Seed data (yesterday)")
     status, body, _ = call(base, "GET", "/quality/inspections?line_id=L1&limit=200")
@@ -92,6 +123,7 @@ def main() -> int:
     )
 
     print("3. Workflow builder (real Gemini)")
+    drafts: dict[str, str] = {}
     for request, expected in EXAMPLES:
         print(f'  "{request}"')
         status, draft, secs = call(base, "POST", "/workflows/draft", json.dumps({"request": request}).encode())
@@ -101,6 +133,7 @@ def main() -> int:
             f"HTTP {status} in {secs:.1f}s: {draft}" if status != 200 else f"{secs:.1f}s",
         ):
             continue
+        drafts[request] = draft["id"]
         for line in draft["summary"].splitlines():
             print(f"        {line}")
         status, run, _ = call(base, "POST", f"/workflows/{draft['id']}/test", b"{}")
@@ -130,12 +163,40 @@ def main() -> int:
     )
     check(status == 422, "rejected with 422", json.dumps((body or {}).get("detail"))[:200])
 
+    print("5. Agent runs for real (ADK)")
+    defects = drafts.get("If defects go above 3%, alert the supervisor")
+    batch = drafts.get("If a batch fails final check, hold it and email the buyer")
+    if defects:
+        status, run, secs = call(base, "POST", f"/workflows/{defects}/run", b"{}")
+        ok = status == 200 and run.get("status") == "done" and run.get("messages_sent") == 1
+        check(ok, "defects > 3% sends one alert", f"{secs:.1f}s, {run.get('summary') if status == 200 else run}")
+        if status == 200 and run.get("engine_error"):
+            print(f"        note: {run['engine_error']}")
+    if batch:
+        status, run, secs = call(base, "POST", f"/workflows/{batch}/run", b"{}")
+        ok = status == 200 and run.get("status") == "waiting_approval" and run.get("messages_sent") == 0
+        check(ok, "failed batch -> pending approvals, nothing sent", f"{secs:.1f}s, {run.get('summary', run)}")
+        status, pending, _ = call(base, "GET", "/approvals?status=pending")
+        mine = [a for a in pending or [] if a.get("workflow_run_id") == run.get("id")]
+        hold = next((a for a in mine if a["kind"] == "hold_batch"), None)
+        if check(hold is not None, "hold_batch approval is waiting"):
+            status, _, _ = call(
+                base, "POST", f"/approvals/{hold['id']}/decide", b'{"decision":"approve"}', as_role="inspector"
+            )
+            check(status == 403, "inspector cannot approve -> 403", f"HTTP {status}")
+            status, done, _ = call(base, "POST", f"/approvals/{hold['id']}/decide", b'{"decision":"approve"}')
+            check(status == 200 and done.get("status") == "approved", "manager approves the hold", f"HTTP {status}")
+    status, entries, _ = call(base, "GET", "/audit?limit=200")
+    actions = {e["action"] for e in entries or []} if status == 200 else set()
+    want = {"workflow.drafted", "workflow.run", "tool.send_alert", "tool.request_approval", "approval.approved"}
+    check(want <= actions, "audit log has every step", f"missing: {sorted(want - actions)}" if want - actions else "")
+
     if args.golden and args.piece:
-        print("5. Quality check (real Gemini)")
+        print("6. Quality check (real Gemini)")
         data, ctype = multipart(
             {"style_id": "ST-1042", "line_id": args.line}, {"piece": args.piece, "golden": args.golden}
         )
-        status, body, secs = call(base, "POST", "/quality/check", data, ctype)
+        status, body, secs = call(base, "POST", "/quality/check", data, ctype, as_role="inspector")
         if check(status == 200, "POST /quality/check", f"{secs:.1f}s" if status == 200 else f"HTTP {status}: {body}"):
             step = body["likely_operation_id"]
             print(f"        result: {body['result']}  confidence: {body['confidence']}  step: {step}")
@@ -144,7 +205,7 @@ def main() -> int:
             for r in body["reasons"]:
                 print(f"        ! {r}")
     else:
-        print("5. Quality check skipped (pass --golden and --piece photos to run it)")
+        print("6. Quality check skipped (pass --golden and --piece photos to run it)")
 
     print()
     if failures:
