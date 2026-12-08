@@ -9,12 +9,12 @@ export type NavItem = {
 }
 
 export const NAV: readonly NavItem[] = [
-  { path: '/dashboard', label: 'Dashboard', roles: ['manager', 'admin'], group: 'Overview' },
+  { path: '/dashboard', label: 'Dashboard', roles: ['manager', 'admin', 'supervisor', 'merchandiser', 'maintenance'], group: 'Overview' },
   { path: '/time-study', label: 'Time study', roles: ['engineer', 'manager', 'admin'], group: 'Engineering' },
   { path: '/line-planning', label: 'Line planning', roles: ['engineer', 'manager', 'admin'], group: 'Engineering' },
   { path: '/quality', label: 'Quality check', roles: ['inspector', 'manager', 'admin'], group: 'Quality' },
   { path: '/measurement', label: 'Final measurement', roles: ['inspector', 'manager', 'admin'], group: 'Quality' },
-  { path: '/workflows', label: 'Workflows', roles: ['manager', 'admin'], group: 'Automation' },
+  { path: '/workflows', label: 'Workflows', roles: ['manager', 'admin', 'supervisor'], group: 'Automation' },
   { path: '/approvals', label: 'Approvals', roles: ['manager', 'admin'], group: 'Automation' },
   { path: '/system', label: 'System status', roles: ['admin'], group: 'System' },
 ]

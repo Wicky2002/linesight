@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiOrMock, setTokenGetter, shouldUseMock } from './client'
+import { ApiError, apiOrMock, setDevUser, setTokenGetter, shouldUseMock } from './client'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -10,13 +10,15 @@ describe('shouldUseMock', () => {
   it('falls back when the endpoint is missing or the backend is down', () => {
     expect(shouldUseMock(new ApiError(404, 'Not Found'))).toBe(true)
     expect(shouldUseMock(new ApiError(502, 'Bad Gateway'))).toBe(true)
+    expect(shouldUseMock(new ApiError(500, 'Internal Server Error'))).toBe(true)
     expect(shouldUseMock(new TypeError('Failed to fetch'))).toBe(true)
   })
 
   it('does not hide real errors', () => {
     expect(shouldUseMock(new ApiError(401, 'Unauthorized'))).toBe(false)
     expect(shouldUseMock(new ApiError(422, 'bad input'))).toBe(false)
-    expect(shouldUseMock(new ApiError(500, 'Gemini quota exceeded'))).toBe(false)
+    expect(shouldUseMock(new ApiError(503, 'Gemini quota exceeded', true))).toBe(false)
+    expect(shouldUseMock(new ApiError(404, 'Style ST-9 not found', true))).toBe(false)
   })
 })
 
@@ -37,8 +39,30 @@ describe('apiOrMock', () => {
     expect(r).toEqual({ data: { ok: 0 }, source: 'mock' })
   })
 
-  it('throws on a 403', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Managers only' }), { status: 403 })))
-    await expect(apiOrMock('/x', {}, () => ({ ok: 0 }))).rejects.toThrow('Managers only')
+  it('uses the sample when FastAPI has no such route', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404 })))
+    expect((await apiOrMock('/x', {}, () => ({ ok: 0 }))).source).toBe('mock')
+  })
+
+  it('shows backend errors with {detail: {message}}', async () => {
+    const body = JSON.stringify({ detail: { message: 'This needs one of these roles: manager.' } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 403 })))
+    await expect(apiOrMock('/x', {}, () => ({ ok: 0 }))).rejects.toThrow('This needs one of these roles: manager.')
+  })
+
+  it('does not hide a Gemini outage behind sample data', async () => {
+    const body = JSON.stringify({ detail: { message: 'Gemini is busy' } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 503 })))
+    await expect(apiOrMock('/x', {}, () => ({ ok: 0 }))).rejects.toThrow('Gemini is busy')
+  })
+
+  it('sends X-Dev-User for demo login when there is no token', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    setDevUser('u-manager')
+    await apiOrMock('/x', {}, () => ({}))
+    setDevUser(null)
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(new Headers(init.headers).get('X-Dev-User')).toBe('u-manager')
   })
 })

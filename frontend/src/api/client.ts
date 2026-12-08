@@ -13,9 +13,12 @@ export type Result<T> = { data: T; source: Source }
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** true when the backend sent its own `detail`: the route exists and is telling us something */
+  readonly fromBackend: boolean
+  constructor(status: number, message: string, fromBackend = false) {
     super(message)
     this.status = status
+    this.fromBackend = fromBackend
   }
 }
 
@@ -27,35 +30,60 @@ export function setTokenGetter(fn: TokenGetter | null): void {
   getToken = fn
 }
 
+let devUser: string | null = null
+
+/** Demo login: sent as X-Dev-User, which the backend accepts only with AUTH_MODE=dev. */
+export function setDevUser(id: string | null): void {
+  devUser = id
+}
+
+/** FastAPI errors: `{detail: "text"}`, `{detail: {message}}` (our routers) or `{detail: [validation errors]}`. */
+export function detailMessage(detail: unknown): string | null {
+  if (!detail) return null
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail.map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).slice(1).join('.')}: ${d.msg ?? ''}`).join('; ')
+  }
+  if (typeof detail === 'object' && 'message' in detail && typeof detail.message === 'string') return detail.message
+  return JSON.stringify(detail)
+}
+
 const BASE = '/api'
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = getToken ? await getToken() : null
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  else if (devUser) headers.set('X-Dev-User', devUser)
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   const res = await fetch(`${BASE}${path}`, { ...init, headers })
   if (!res.ok) {
-    let detail = res.statusText
+    let message: string | null = null
     try {
-      const body = (await res.json()) as { detail?: unknown }
-      if (body.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+      message = detailMessage(((await res.json()) as { detail?: unknown }).detail)
     } catch {
-      /* not JSON */
+      /* not JSON: proxy error page or similar */
     }
-    throw new ApiError(res.status, detail || `HTTP ${res.status}`)
+    // FastAPI's own "Not Found" for an unknown route is not a backend message.
+    const fromBackend = Boolean(message) && !(res.status === 404 && message === 'Not Found')
+    throw new ApiError(res.status, message || res.statusText || `HTTP ${res.status}`, fromBackend)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
-/** Status codes that mean "this endpoint isn't there yet / backend not reachable". */
-const MISSING = new Set([404, 405, 501, 502, 503, 504])
+/** Status codes that can mean "this endpoint isn't there yet / backend not reachable". */
+const MISSING = new Set([404, 405, 500, 501, 502, 503, 504])
 
+/**
+ * Use sample data only when the route doesn't exist or the backend is down.
+ * If the backend answered with its own message (e.g. 503 "Gemini quota exceeded",
+ * 404 "Style ST-9 not found"), show that error instead.
+ */
 export function shouldUseMock(err: unknown): boolean {
-  if (err instanceof ApiError) return MISSING.has(err.status) || err.status === 500 && err.message === 'Internal Server Error'
+  if (err instanceof ApiError) return !err.fromBackend && MISSING.has(err.status)
   return err instanceof TypeError // network error
 }
 

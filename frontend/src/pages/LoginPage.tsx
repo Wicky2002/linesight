@@ -46,6 +46,7 @@ export function LoginPage() {
         {demoMode ? (
           <>
             <p className="small">Demo login (no Firebase config). Pick a role:</p>
+            <p className="muted small">Signs in as the seed user for that role. Run the backend with AUTH_MODE=dev to use real data.</p>
             <div className="role-grid">
               {ROLES.map((r) => (
                 <button key={r} className="btn" onClick={() => signInDemo(r)}>

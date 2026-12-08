@@ -20,6 +20,12 @@ describe('role-based navigation', () => {
     expect(canOpen('inspector', '/workflows')).toBe(false)
   })
 
+  it('supervisors see the dashboard and workflows', () => {
+    expect(visibleNav('supervisor').map((i) => i.path)).toEqual(['/dashboard', '/workflows'])
+    expect(canOpen('merchandiser', '/dashboard')).toBe(true)
+    expect(canOpen('merchandiser', '/quality')).toBe(false)
+  })
+
   it('a user with no role sees nothing', () => {
     expect(visibleNav(null)).toEqual([])
     expect(homeFor(null)).toBe('/no-role')

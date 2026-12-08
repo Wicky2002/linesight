@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { onIdTokenChanged, signInWithEmailAndPassword, signOut as fbSignOut } from 'firebase/auth'
 import { auth } from '../firebase'
-import { setTokenGetter } from '../api/client'
+import { setDevUser, setTokenGetter } from '../api/client'
 import { AuthContext, type AppUser, type AuthState } from './context'
-import { ROLE_LABELS, isRole, type Role } from './roles'
+import { DEMO_USERS, isRole, type Role } from './roles'
 
 const DEMO_KEY = 'linesight.demoRole'
 const demoMode = !auth || import.meta.env.VITE_DEMO_LOGIN === 'true'
 
 function demoUser(role: Role): AppUser {
-  return { uid: `demo-${role}`, email: `${role}@demo.linesight`, displayName: `Demo ${ROLE_LABELS[role]}`, role }
+  const seed = DEMO_USERS[role]
+  setDevUser(seed.id)
+  return { uid: seed.id, email: `${seed.id}@example.com`, displayName: seed.name, role }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -60,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         localStorage.removeItem(DEMO_KEY)
+        setDevUser(null)
         if (auth && !demoMode) await fbSignOut(auth)
         setUser(null)
       },
