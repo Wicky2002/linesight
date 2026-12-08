@@ -1,0 +1,40 @@
+{
+  "paper_width_cm": 42.0,
+  "paper_height_cm": 29.7,
+  "marker_size_cm": 4.0,
+  "marker_ids": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "marker_origins_cm": {
+    "0": [
+      1.5,
+      1.5
+    ],
+    "1": [
+      36.5,
+      1.5
+    ],
+    "2": [
+      36.5,
+      24.2
+    ],
+    "3": [
+      1.5,
+      24.2
+    ]
+  },
+  "reference_line_cm": [
+    [
+      11.0,
+      6.5
+    ],
+    [
+      31.0,
+      6.5
+    ]
+  ],
+  "aruco_dict": "DICT_4X4_50"
+}
