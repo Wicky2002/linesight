@@ -50,5 +50,5 @@ def test_write_results_md(tmp_path: Path) -> None:
     text = out.read_text(encoding="utf-8")
     assert "Mean absolute error" in text
     assert "faulty-demo" in text
-    assert "Fails for the right reasons: **True**" in text
+    assert "Right reasons? | **Yes**" in text
     assert render_results_markdown(report).startswith("# Results")

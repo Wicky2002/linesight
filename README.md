@@ -5,6 +5,27 @@ DevFest Sri Lanka 2026 · AI Kasthiram hackathon · Track 4: Future of Work
 
 LineSight uses a phone camera and Google's Gemini to do three slow jobs on a garment line. It times each worker's task from a short video and works out the standard minute value (SMV). It checks pieces against a perfect sample to catch defects and trace them to the step that caused them. It measures finished garments on a printed marker mat against the buyer's size chart. Managers see everything on one dashboard and can set up their own automatic tasks just by typing what they want ("If defects go above 3%, alert the supervisor"). ADK agents run those tasks with a small, fixed set of tools, and a person approves every big change.
 
+## Demo
+
+[Watch the 3-minute demo](https://youtu.be/REPLACE_ME) — upload from issue [#26](https://github.com/Wicky2002/linesight/issues/26), then replace this link. Numbers on screen come from [docs/results.md](docs/results.md).
+
+## Architecture
+
+Gemini and ADK sit at the core of every module:
+
+![LineSight architecture](docs/architecture.svg)
+
+Full notes: [docs/architecture.md](docs/architecture.md).
+
+## Screenshots
+
+| | |
+|---|---|
+| Architecture (Gemini + ADK) | Printable ArUco measuring mat |
+| ![Architecture](docs/architecture.svg) | ![ArUco mat](samples/mat/mat.png) |
+
+UI captures (dashboard, annotated measurement, workflow builder) go in [docs/screenshots/](docs/screenshots/) as the frontend screens land.
+
 ## What's inside
 
 | Module | What it does |
@@ -18,23 +39,29 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 
 Controls: user roles, human approval, an audit log, run limits, and "check by hand" when the AI isn't sure.
 
+**Measured so far (measurement module):** mean abs error **0.22 cm**, ~**7.9 s** per garment — see [docs/results.md](docs/results.md).
+
 ## Repo layout
 
 ```
 backend/    Python 3.11 · FastAPI · google-genai · google-adk · OR-Tools · OpenCV
 frontend/   React + Vite + TypeScript · Firebase Auth + Firestore
-docs/       architecture, demo script, submission answers, Antigravity screenshots
-samples/    test videos, photos and the printable measuring mat (Git LFS)
+docs/       architecture, results, demo script, submission, screenshots, Antigravity
+samples/    test videos, photos, size charts, printable measuring mat (Git LFS)
 scripts/    dev helpers (dev.ps1 for Windows, dev.sh for macOS/Linux)
 ```
 
 ## How to run
 
-You need Python 3.11+, Node 22+, and Git LFS (`git lfs install`, once).
+You need **Python 3.11+**, **Node 22+**, and **Git LFS** (`git lfs install`, once).
 
 ```bash
-cp .env.example .env                    # add your GEMINI_API_KEY
-cp frontend/.env.example frontend/.env  # add Firebase web config (optional for hello-world)
+git clone https://github.com/Wicky2002/linesight.git
+cd linesight
+git lfs pull
+
+cp .env.example .env                    # add your GEMINI_API_KEY from AI Studio
+cp frontend/.env.example frontend/.env  # Firebase web config (optional for hello-world)
 ```
 
 **Windows (PowerShell)**
@@ -52,7 +79,13 @@ cp frontend/.env.example frontend/.env  # add Firebase web config (optional for 
 make setup && make smoke && make dev
 ```
 
-Open http://localhost:5173. The page calls `GET /health` on the backend through the Vite proxy (`/api/*` → `:8000`).
+Open http://localhost:5173. The page calls `GET /health` on the backend through the Vite proxy (`/api/*` → `:8000`). API docs: http://localhost:8000/docs.
+
+### Measurement quick check
+
+1. Print [`samples/mat/mat.pdf`](samples/mat/mat.pdf) at **100% scale** (A3).
+2. Start the stack as above; `POST /measurement/check` accepts garment measurements (see OpenAPI).
+3. Regenerate accuracy numbers: `python backend/scripts/compare_measurement_accuracy.py --write-docs`.
 
 Never commit `.env`, service-account JSON or API keys. `.gitignore` already blocks them.
 
