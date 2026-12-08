@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.config import settings
+from app.routers import measurement as measurement_router
 
 app = FastAPI(title="LineSight API", version=__version__)
 
@@ -19,6 +20,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(measurement_router.router)
 
 
 @app.get("/health")

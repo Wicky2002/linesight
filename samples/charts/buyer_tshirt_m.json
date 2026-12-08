@@ -1,0 +1,13 @@
+{
+  "style_id": "tee-classic",
+  "name": "Classic crew tee — buyer chart",
+  "size": "M",
+  "unit": "cm",
+  "ship_pass_rate_threshold": 0.8,
+  "measurements": {
+    "chest": { "target": 52.0, "tolerance": 1.0 },
+    "body_length": { "target": 70.0, "tolerance": 1.5 },
+    "sleeve": { "target": 22.0, "tolerance": 1.0 },
+    "hem": { "target": 52.0, "tolerance": 1.0 }
+  }
+}
