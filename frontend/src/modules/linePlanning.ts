@@ -1,10 +1,9 @@
 /** Line planning API (issues #3, #4). Names follow docs/data-model.md (operations, line_plans). */
 import { apiOrMock, json, type Result } from '../api/client'
 import samplePlan from '@examples/line-plan.json'
-import sampleOps from '@examples/style-operations.json'
+import type { Operation } from './styles'
 
-/** An `operations` document. */
-export type Operation = { id: string; style_id: string; sequence: number; name: string; machine: string; smv: number }
+export { getStyleOperations, type Operation } from './styles'
 
 export type Assignment = { station: number; operation_ids: string[]; workers: number; load_min: number }
 export type PlanSide = {
@@ -28,12 +27,6 @@ export type LinePlan = {
   status: 'draft' | 'approved' | 'rejected'
   solver?: string
   model?: string
-}
-
-export function getStyleOperations(styleId: string): Promise<Result<Operation[]>> {
-  return apiOrMock<Operation[]>(`/styles/${encodeURIComponent(styleId)}/operations`, {}, () =>
-    (sampleOps as Operation[]).map((o) => ({ ...o, style_id: styleId })),
-  )
 }
 
 export function planLine(input: { styleId: string; lineId: string; workers: number; operations: Operation[] }): Promise<Result<LinePlan>> {
