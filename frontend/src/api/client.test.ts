@@ -50,6 +50,14 @@ describe('apiOrMock', () => {
     await expect(apiOrMock('/x', {}, () => ({ ok: 0 }))).rejects.toThrow('This needs one of these roles: manager.')
   })
 
+  it('keeps the raw detail for screens that need more than the message', async () => {
+    const body = JSON.stringify({ detail: { message: "LineSight can't do part of this request.", unsupported: ['Ranking workers'] } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 422 })))
+    const err = await apiOrMock('/x', {}, () => ({})).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).detail).toEqual({ message: "LineSight can't do part of this request.", unsupported: ['Ranking workers'] })
+  })
+
   it('does not hide a Gemini outage behind sample data', async () => {
     const body = JSON.stringify({ detail: { message: 'Gemini is busy' } })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 503 })))

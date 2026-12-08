@@ -15,10 +15,13 @@ export class ApiError extends Error {
   readonly status: number
   /** true when the backend sent its own `detail`: the route exists and is telling us something */
   readonly fromBackend: boolean
-  constructor(status: number, message: string, fromBackend = false) {
+  /** the raw `detail`, e.g. `{message, unsupported}` from the workflow builder */
+  readonly detail: unknown
+  constructor(status: number, message: string, fromBackend = false, detail: unknown = null) {
     super(message)
     this.status = status
     this.fromBackend = fromBackend
+    this.detail = detail
   }
 }
 
@@ -61,14 +64,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const res = await fetch(`${BASE}${path}`, { ...init, headers })
   if (!res.ok) {
     let message: string | null = null
+    let detail: unknown = null
     try {
-      message = detailMessage(((await res.json()) as { detail?: unknown }).detail)
+      detail = ((await res.json()) as { detail?: unknown }).detail ?? null
+      message = detailMessage(detail)
     } catch {
       /* not JSON: proxy error page or similar */
     }
     // FastAPI's own "Not Found" for an unknown route is not a backend message.
     const fromBackend = Boolean(message) && !(res.status === 404 && message === 'Not Found')
-    throw new ApiError(res.status, message || res.statusText || `HTTP ${res.status}`, fromBackend)
+    throw new ApiError(res.status, message || res.statusText || `HTTP ${res.status}`, fromBackend, detail)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
