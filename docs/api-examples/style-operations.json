@@ -1,56 +1,66 @@
-{
-  "style_id": "PT-01",
-  "style_name": "Polo T-shirt",
-  "operations": [
-    {
-      "id": "op1",
-      "name": "Shoulder join",
-      "smv_min": 0.45
-    },
-    {
-      "id": "op2",
-      "name": "Attach collar",
-      "smv_min": 0.85
-    },
-    {
-      "id": "op3",
-      "name": "Attach placket",
-      "smv_min": 1.2
-    },
-    {
-      "id": "op4",
-      "name": "Attach pocket",
-      "smv_min": 0.2
-    },
-    {
-      "id": "op5",
-      "name": "Sleeve attach",
-      "smv_min": 0.95
-    },
-    {
-      "id": "op6",
-      "name": "Side seam",
-      "smv_min": 0.9
-    },
-    {
-      "id": "op7",
-      "name": "Sleeve hem",
-      "smv_min": 0.55
-    },
-    {
-      "id": "op8",
-      "name": "Bottom hem",
-      "smv_min": 0.5
-    },
-    {
-      "id": "op9",
-      "name": "Label attach",
-      "smv_min": 0.25
-    },
-    {
-      "id": "op10",
-      "name": "Trim and inspect",
-      "smv_min": 0.6
-    }
-  ]
-}
+[
+  {
+    "id": "op-01",
+    "style_id": "ST-1042",
+    "sequence": 1,
+    "name": "Shoulder join",
+    "machine": "overlock",
+    "smv": 0.45
+  },
+  {
+    "id": "op-02",
+    "style_id": "ST-1042",
+    "sequence": 2,
+    "name": "Collar attach",
+    "machine": "single needle",
+    "smv": 0.85
+  },
+  {
+    "id": "op-03",
+    "style_id": "ST-1042",
+    "sequence": 3,
+    "name": "Placket set",
+    "machine": "single needle",
+    "smv": 1.1
+  },
+  {
+    "id": "op-04",
+    "style_id": "ST-1042",
+    "sequence": 4,
+    "name": "Sleeve attach",
+    "machine": "overlock",
+    "smv": 0.95
+  },
+  {
+    "id": "op-05",
+    "style_id": "ST-1042",
+    "sequence": 5,
+    "name": "Side seam",
+    "machine": "overlock",
+    "smv": 0.7
+  },
+  {
+    "id": "op-06",
+    "style_id": "ST-1042",
+    "sequence": 6,
+    "name": "Sleeve hem",
+    "machine": "flatlock",
+    "smv": 0.5
+  },
+  {
+    "id": "op-07",
+    "style_id": "ST-1042",
+    "sequence": 7,
+    "name": "Bottom hem",
+    "machine": "flatlock",
+    "smv": 0.55
+  },
+  {
+    "id": "op-08",
+    "style_id": "ST-1042",
+    "sequence": 8,
+    "name": "Label attach",
+    "machine": "single needle",
+    "smv": 0.3
+  }
+]

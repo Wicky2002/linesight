@@ -12,7 +12,7 @@ describe('time study maths', () => {
   })
 
   it('the sample agrees with its own SMV', () => {
-    expect(recompute(study, {}).smv_min).toBeCloseTo(study.smv_min, 3)
+    expect(recompute(study, {}).smv).toBeCloseTo(study.smv, 3)
   })
 
   it('flags the slow cycle in the sample', () => {
@@ -23,13 +23,13 @@ describe('time study maths', () => {
   it('excluding the slow cycle lowers the SMV', () => {
     const r = recompute(study, { excluded: [3] })
     const kept = study.cycles.filter((c) => c.index !== 3).map((c) => c.duration_s)
-    const expected = ((kept.reduce((a, b) => a + b) / kept.length) * 1.15) / 60
-    expect(r.smv_min).toBeCloseTo(expected, 3)
-    expect(r.smv_min).toBeLessThan(study.smv_min)
+    const expected = (kept.reduce((a, b) => a + b) / kept.length / 60) * 1.15
+    expect(r.smv).toBeCloseTo(expected, 3)
+    expect(r.smv).toBeLessThan(study.smv)
   })
 
-  it('applies rating and allowance', () => {
-    const r = recompute(study, { ratingPct: 110, allowancePct: 20 })
-    expect(r.smv_min).toBeCloseTo((study.observed_time_s * 1.1 * 1.2) / 60, 2)
+  it('applies rating and allowance as ratios', () => {
+    const r = recompute(study, { rating: 1.1, allowance: 0.2 })
+    expect(r.smv).toBeCloseTo(study.observed_min * 1.1 * 1.2, 2)
   })
 })

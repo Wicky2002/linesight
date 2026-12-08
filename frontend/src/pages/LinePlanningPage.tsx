@@ -3,12 +3,12 @@ import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, HBars, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
 import { pct } from '../components/helpers'
 import { decidePlan, getStyleOperations, planLine, type LinePlan, type Operation, type PlanSide } from '../modules/linePlanning'
-import { useAuth } from '../auth/useAuth'
+
+const LINES = ['L1', 'L2']
 
 export function LinePlanningPage() {
-  const { user } = useAuth()
-  const [styleId, setStyleId] = useState('PT-01')
-  const [styleName, setStyleName] = useState('')
+  const [styleId, setStyleId] = useState('ST-1042')
+  const [lineId, setLineId] = useState('L1')
   const [ops, setOps] = useState<Operation[]>([])
   const [workers, setWorkers] = useState(6)
   const [plan, setPlan] = useState<LinePlan | null>(null)
@@ -19,26 +19,21 @@ export function LinePlanningPage() {
   useEffect(() => {
     let live = true
     getStyleOperations(styleId)
-      .then((r) => {
-        if (!live) return
-        setOps(r.data.operations)
-        setStyleName(r.data.style_name)
-      })
+      .then((r) => live && setOps([...r.data].sort((a, b) => a.sequence - b.sequence)))
       .catch((e: unknown) => live && setError(errorMessage(e)))
     return () => {
       live = false
     }
   }, [styleId])
 
-  const total = ops.reduce((s, o) => s + o.smv_min, 0)
+  const total = ops.reduce((s, o) => s + o.smv, 0)
   const names = Object.fromEntries(ops.map((o) => [o.id, o.name]))
-  const canDecide = user?.role === 'engineer' || user?.role === 'manager' || user?.role === 'admin'
 
   async function run() {
     setBusy(true)
     setError(null)
     try {
-      const r = await planLine({ styleId, workers, operations: ops })
+      const r = await planLine({ styleId, lineId, workers, operations: ops })
       setPlan(r.data)
       setSource(r.source)
     } catch (err) {
@@ -61,42 +56,55 @@ export function LinePlanningPage() {
     <>
       <PageHeader title="Line planning" subtitle="Share operations between workers so no one becomes the bottleneck." />
 
-      <Card title={`Operations${styleName ? `: ${styleName}` : ''}`}>
+      <Card title="Operations">
         <div className="form-row" style={{ marginBottom: '0.75rem' }}>
           <label>
             <span className="field-label">Style</span>
             <input value={styleId} onChange={(e) => setStyleId(e.target.value)} />
           </label>
           <label>
-            <span className="field-label">Workers on the line</span>
+            <span className="field-label">Line</span>
+            <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
+              {LINES.map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Workers</span>
             <input type="number" min={1} max={60} value={workers} onChange={(e) => setWorkers(Number(e.target.value))} />
           </label>
           <div className="stat">
             <div className="stat-label">Total SMV</div>
             <div className="stat-value">{total.toFixed(2)}</div>
-            <div className="stat-hint">ideal load {(total / Math.max(workers, 1)).toFixed(2)} min / worker</div>
+            <div className="stat-hint">ideal {(total / Math.max(workers, 1)).toFixed(2)} min / worker</div>
           </div>
         </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
+                <th>#</th>
                 <th>Operation</th>
+                <th>Machine</th>
                 <th className="num">SMV (min)</th>
               </tr>
             </thead>
             <tbody>
               {ops.map((o, i) => (
                 <tr key={o.id}>
+                  <td>{o.sequence}</td>
                   <td>{o.name}</td>
+                  <td className="muted">{o.machine}</td>
                   <td className="num">
                     <input
                       type="number"
                       step="0.01"
                       min={0}
+                      aria-label={`SMV for ${o.name}`}
                       style={{ width: 90, textAlign: 'right' }}
-                      value={o.smv_min}
-                      onChange={(e) => setOps(ops.map((x, j) => (j === i ? { ...x, smv_min: Number(e.target.value) } : x)))}
+                      value={o.smv}
+                      onChange={(e) => setOps(ops.map((x, j) => (j === i ? { ...x, smv: Number(e.target.value) } : x)))}
                     />
                   </td>
                 </tr>
@@ -116,20 +124,24 @@ export function LinePlanningPage() {
       {plan && (
         <>
           <div className="stats">
+            <Stat label="Line efficiency" value={pct(plan.after.efficiency)} tone="pass" hint={`was ${pct(plan.before.efficiency)}`} />
             <Stat
-              label="Line efficiency"
-              value={pct(plan.after.efficiency)}
+              label="Polos per hour"
+              value={plan.after.pieces_per_hour.toFixed(1)}
               tone="pass"
-              hint={`was ${pct(plan.before.efficiency)}`}
+              hint={`was ${plan.before.pieces_per_hour.toFixed(1)} (+${pct(plan.after.pieces_per_hour / plan.before.pieces_per_hour - 1, 0)})`}
             />
             <Stat
-              label="Output per hour"
-              value={plan.after.output_per_hour.toFixed(1)}
-              tone="pass"
-              hint={`was ${plan.before.output_per_hour.toFixed(1)} (+${pct(plan.after.output_per_hour / plan.before.output_per_hour - 1, 0)})`}
+              label="Slowest station now"
+              value={`${plan.after.cycle_time_min.toFixed(2)} min`}
+              hint={names[plan.after.bottleneck_operation_id] ?? plan.after.bottleneck_operation_id}
             />
-            <Stat label="Bottleneck now" value={`${plan.after.bottleneck.load_min.toFixed(2)} min`} hint={plan.after.bottleneck.operation} />
-            <Stat label="Bottleneck before" value={`${plan.before.bottleneck.load_min.toFixed(2)} min`} hint={plan.before.bottleneck.operation} tone="fail" />
+            <Stat
+              label="Bottleneck before"
+              value={`${plan.before.cycle_time_min.toFixed(2)} min`}
+              hint={`Station ${plan.before.bottleneck_station}`}
+              tone="fail"
+            />
           </div>
 
           <Card
@@ -144,7 +156,7 @@ export function LinePlanningPage() {
             <p className="explain" style={{ marginTop: 0 }}>
               {plan.explanation}
             </p>
-            {canDecide && plan.status === 'proposed' && (
+            {plan.status === 'draft' && (
               <div className="row" style={{ marginTop: '0.75rem' }}>
                 <button className="btn btn-success" onClick={() => void decide('approve')}>
                   Approve plan
@@ -157,8 +169,8 @@ export function LinePlanningPage() {
           </Card>
 
           <div className="grid grid-2">
-            <PlanCard title="Before" side={plan.before} names={names} ideal={plan.total_smv_min / plan.workers} />
-            <PlanCard title="After" side={plan.after} names={names} ideal={plan.total_smv_min / plan.workers} />
+            <PlanCard title="Before" side={plan.before} names={names} ideal={plan.total_smv / plan.workers} />
+            <PlanCard title="After" side={plan.after} names={names} ideal={plan.total_smv / plan.workers} />
           </div>
         </>
       )}
@@ -169,7 +181,7 @@ export function LinePlanningPage() {
 function PlanStatus({ status }: { status: LinePlan['status'] }) {
   if (status === 'approved') return <Pill tone="pass">Approved</Pill>
   if (status === 'rejected') return <Pill tone="fail">Rejected</Pill>
-  return <Pill tone="info">Proposed</Pill>
+  return <Pill tone="info">Draft</Pill>
 }
 
 function PlanCard({ title, side, names, ideal }: { title: string; side: PlanSide; names: Record<string, string>; ideal: number }) {
@@ -180,10 +192,10 @@ function PlanCard({ title, side, names, ideal }: { title: string; side: PlanSide
         max={Math.max(side.cycle_time_min, ideal) * 1.25}
         target={ideal}
         targetLabel="Ideal load per worker"
-        bars={side.stations.map((s) => ({
-          label: `${s.worker}: ${s.operations.map((id) => names[id] ?? id).join(', ')}`,
-          value: s.load_min,
-          highlight: s.worker === side.bottleneck.worker,
+        bars={side.assignments.map((a) => ({
+          label: `S${a.station}: ${a.operation_ids.map((id) => names[id] ?? id).join(', ')}`,
+          value: a.load_min,
+          highlight: a.station === side.bottleneck_station,
         }))}
       />
     </Card>

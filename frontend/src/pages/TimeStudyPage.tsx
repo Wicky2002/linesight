@@ -1,24 +1,38 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
+import { getStyleOperations, type Operation } from '../modules/linePlanning'
 import { runTimeStudy, updateTimeStudy, type TimeStudy } from '../modules/timeStudy'
 
 const FPS_OPTIONS = [1, 2, 5]
+const LINES = ['L1', 'L2']
 
 export function TimeStudyPage() {
   const [video, setVideo] = useState<File | null>(null)
-  const [operation, setOperation] = useState('Attach pocket')
-  const [styleId, setStyleId] = useState('PT-01')
+  const [styleId, setStyleId] = useState('ST-1042')
+  const [ops, setOps] = useState<Operation[]>([])
+  const [operationId, setOperationId] = useState('op-08')
+  const [lineId, setLineId] = useState('L1')
   const [fps, setFps] = useState(2)
-  const [rating, setRating] = useState(100)
-  const [allowance, setAllowance] = useState(15)
+  const [ratingPct, setRatingPct] = useState(100)
+  const [allowancePct, setAllowancePct] = useState(15)
 
   const [study, setStudy] = useState<TimeStudy | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [busy, setBusy] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getStyleOperations(styleId)
+      .then((r) => live && setOps(r.data))
+      .catch(() => live && setOps([]))
+    return () => {
+      live = false
+    }
+  }, [styleId])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -27,7 +41,7 @@ export function TimeStudyPage() {
     setError(null)
     setStudy(null)
     try {
-      const r = await runTimeStudy({ video, operation, styleId, fps, ratingPct: rating, allowancePct: allowance })
+      const r = await runTimeStudy({ video, styleId, operationId, lineId, fps, rating: ratingPct / 100, allowance: allowancePct / 100 })
       setStudy(r.data)
       setSource(r.source)
     } catch (err) {
@@ -37,15 +51,15 @@ export function TimeStudyPage() {
     }
   }
 
-  async function update(changes: { excluded?: number[]; ratingPct?: number; allowancePct?: number }) {
+  async function update(changes: { excluded?: number[]; rating?: number; allowance?: number }) {
     if (!study) return
     setUpdating(true)
     setError(null)
     try {
       const r = await updateTimeStudy(study, {
         excluded: changes.excluded ?? study.cycles.filter((c) => c.excluded).map((c) => c.index),
-        ratingPct: changes.ratingPct ?? study.rating_pct,
-        allowancePct: changes.allowancePct ?? study.allowance_pct,
+        rating: changes.rating ?? study.rating,
+        allowance: changes.allowance ?? study.allowance,
       })
       setStudy(r.data)
     } catch (err) {
@@ -65,6 +79,8 @@ export function TimeStudyPage() {
 
   const kept = study ? study.cycles.filter((c) => !c.excluded) : []
   const flagged = study ? study.cycles.filter((c) => c.flag) : []
+  const opName = (id: string) => ops.find((o) => o.id === id)?.name ?? id
+  const currentSmv = study ? ops.find((o) => o.id === study.operation_id)?.smv : undefined
 
   return (
     <>
@@ -76,12 +92,26 @@ export function TimeStudyPage() {
             <FileField label="Video of one operation (no faces)" accept="video/*" file={video} onChange={setVideo} />
             <div className="form-row">
               <label>
-                <span className="field-label">Operation</span>
-                <input value={operation} onChange={(e) => setOperation(e.target.value)} required />
-              </label>
-              <label>
                 <span className="field-label">Style</span>
                 <input value={styleId} onChange={(e) => setStyleId(e.target.value)} required />
+              </label>
+              <label>
+                <span className="field-label">Operation</span>
+                <select value={operationId} onChange={(e) => setOperationId(e.target.value)}>
+                  {ops.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.sequence}. {o.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="field-label">Line</span>
+                <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
+                  {LINES.map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
               </label>
             </div>
             <div className="form-row">
@@ -94,15 +124,15 @@ export function TimeStudyPage() {
                     </option>
                   ))}
                 </select>
-                <span className="field-hint">Higher is more precise but slower and costs more.</span>
+                <span className="field-hint">Higher is more precise but slower.</span>
               </label>
               <label>
                 <span className="field-label">Rating %</span>
-                <input type="number" min={50} max={150} value={rating} onChange={(e) => setRating(Number(e.target.value))} />
+                <input type="number" min={50} max={150} value={ratingPct} onChange={(e) => setRatingPct(Number(e.target.value))} />
               </label>
               <label>
                 <span className="field-label">Allowances %</span>
-                <input type="number" min={0} max={50} value={allowance} onChange={(e) => setAllowance(Number(e.target.value))} />
+                <input type="number" min={0} max={50} value={allowancePct} onChange={(e) => setAllowancePct(Number(e.target.value))} />
               </label>
             </div>
             <div className="row">
@@ -123,19 +153,40 @@ export function TimeStudyPage() {
                 <p className="notice">Gemini wasn't sure about this video. Check the cycles by hand before using the SMV.</p>
               )}
               <div className="stats">
-                <Stat label="SMV" value={`${study.smv_min.toFixed(3)} min`} hint={`${study.operation} · ${study.style_id}`} />
+                <Stat
+                  label="SMV"
+                  value={`${study.smv.toFixed(3)} min`}
+                  hint={currentSmv !== undefined ? `${opName(study.operation_id)} · was ${currentSmv.toFixed(2)}` : opName(study.operation_id)}
+                />
                 <Stat label="Cycles used" value={`${kept.length} / ${study.cycles.length}`} hint={`median ${study.median_cycle_s.toFixed(1)} s`} />
-                <Stat label="Observed time" value={`${study.observed_time_s.toFixed(2)} s`} hint={`basic ${study.basic_time_s.toFixed(2)} s`} />
-                <Stat label="Unusual cycles" value={flagged.length} tone={flagged.length ? 'check' : undefined} hint={`${Math.round(study.confidence * 100)}% confidence`} />
+                <Stat label="Observed time" value={`${(study.observed_min * 60).toFixed(2)} s`} hint={`${study.observed_min.toFixed(3)} min`} />
+                <Stat
+                  label="Unusual cycles"
+                  value={flagged.length}
+                  tone={flagged.length ? 'check' : undefined}
+                  hint={`${Math.round(study.confidence * 100)}% confidence`}
+                />
               </div>
               <div className="row">
                 <label className="row small">
                   Rating %
-                  <input type="number" style={{ width: 80 }} value={study.rating_pct} disabled={updating} onChange={(e) => void update({ ratingPct: Number(e.target.value) })} />
+                  <input
+                    type="number"
+                    style={{ width: 80 }}
+                    value={Math.round(study.rating * 100)}
+                    disabled={updating}
+                    onChange={(e) => void update({ rating: Number(e.target.value) / 100 })}
+                  />
                 </label>
                 <label className="row small">
                   Allowances %
-                  <input type="number" style={{ width: 80 }} value={study.allowance_pct} disabled={updating} onChange={(e) => void update({ allowancePct: Number(e.target.value) })} />
+                  <input
+                    type="number"
+                    style={{ width: 80 }}
+                    value={Math.round(study.allowance * 100)}
+                    disabled={updating}
+                    onChange={(e) => void update({ allowance: Number(e.target.value) / 100 })}
+                  />
                 </label>
                 {updating && <Spinner label="Recalculating" />}
               </div>

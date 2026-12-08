@@ -1,4 +1,7 @@
-/** Time study API (issue #4) + local SMV maths for sample-data mode (mirrors issue #2). */
+/**
+ * Time study API (issue #4) + local SMV maths for sample-data mode (mirrors issue #2).
+ * Field names follow docs/data-model.md (time_studies): rating 1.10 = 110 %, allowance 0.15 = 15 %.
+ */
 import { apiOrMock, type Result } from '../api/client'
 import sample from '@examples/time-study.json'
 
@@ -18,32 +21,35 @@ export type Cycle = {
 export type TimeStudy = {
   id: string
   style_id: string
-  operation: string
-  video_seconds: number
+  operation_id: string
+  operation?: string
+  line_id: string
   fps: number
-  rating_pct: number
-  allowance_pct: number
+  video_seconds?: number
   cycles: Cycle[]
-  observed_time_s: number
-  basic_time_s: number
-  smv_min: number
   median_cycle_s: number
+  observed_min: number
+  rating: number
+  allowance: number
+  smv: number
+  flags: string[]
   check_by_hand: boolean
   confidence: number
-  model: string
+  model?: string
   notes?: string
 }
 
 export type TimeStudyInput = {
   video: File
-  operation: string
   styleId: string
+  operationId: string
+  lineId: string
   fps: number
-  ratingPct: number
-  allowancePct: number
+  rating: number
+  allowance: number
 }
 
-/** Unusual = more than this far from the median cycle. Keep in step with the backend default. */
+/** Unusual = more than this far from the median cycle. Keep in step with the backend default (#2). */
 export const FLAG_THRESHOLD = 0.25
 
 export function median(xs: number[]): number {
@@ -53,57 +59,53 @@ export function median(xs: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
-/** SMV = mean(accepted cycles) × rating × (1 + allowance), in minutes. */
-export function recompute(study: TimeStudy, changes: { excluded?: number[]; ratingPct?: number; allowancePct?: number }): TimeStudy {
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
+
+/** SMV = mean(kept cycles) × rating × (1 + allowance), in minutes. */
+export function recompute(study: TimeStudy, changes: { excluded?: number[]; rating?: number; allowance?: number }): TimeStudy {
   const excluded = new Set(changes.excluded ?? study.cycles.filter((c) => c.excluded).map((c) => c.index))
-  const rating = changes.ratingPct ?? study.rating_pct
-  const allowance = changes.allowancePct ?? study.allowance_pct
+  const rating = changes.rating ?? study.rating
+  const allowance = changes.allowance ?? study.allowance
   const med = median(study.cycles.map((c) => c.duration_s))
   const cycles = study.cycles.map((c) => {
     const off = med ? (c.duration_s - med) / med : 0
-    const flag = Math.abs(off) > FLAG_THRESHOLD ? (off > 0 ? 'slow' : 'fast') : null
-    return { ...c, excluded: excluded.has(c.index), flag: flag as Cycle['flag'] }
+    const flag: Cycle['flag'] = Math.abs(off) > FLAG_THRESHOLD ? (off > 0 ? 'slow' : 'fast') : null
+    return { ...c, excluded: excluded.has(c.index), flag }
   })
   const kept = cycles.filter((c) => !c.excluded).map((c) => c.duration_s)
-  const observed = kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 0
-  const basic = observed * (rating / 100)
+  const observedMin = kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length / 60 : 0
   return {
     ...study,
     cycles,
-    rating_pct: rating,
-    allowance_pct: allowance,
+    rating,
+    allowance,
     median_cycle_s: med,
-    observed_time_s: round(observed, 2),
-    basic_time_s: round(basic, 2),
-    smv_min: round((basic * (1 + allowance / 100)) / 60, 3),
+    observed_min: round(observedMin, 4),
+    smv: round(observedMin * rating * (1 + allowance), 3),
   }
 }
-
-const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
 const sampleStudy = sample as TimeStudy
 
 export function runTimeStudy(input: TimeStudyInput): Promise<Result<TimeStudy>> {
   const form = new FormData()
   form.append('video', input.video)
-  form.append('operation', input.operation)
   form.append('style_id', input.styleId)
+  form.append('operation_id', input.operationId)
+  form.append('line_id', input.lineId)
   form.append('fps', String(input.fps))
-  form.append('rating_pct', String(input.ratingPct))
-  form.append('allowance_pct', String(input.allowancePct))
+  form.append('rating', String(input.rating))
+  form.append('allowance', String(input.allowance))
   return apiOrMock<TimeStudy>('/time-study', { method: 'POST', body: form }, () =>
-    recompute({ ...sampleStudy, operation: input.operation || sampleStudy.operation, fps: input.fps }, {
-      ratingPct: input.ratingPct,
-      allowancePct: input.allowancePct,
-    }),
+    recompute({ ...sampleStudy, fps: input.fps }, { rating: input.rating, allowance: input.allowance }),
   )
 }
 
 export function updateTimeStudy(
   study: TimeStudy,
-  changes: { excluded: number[]; ratingPct: number; allowancePct: number },
+  changes: { excluded: number[]; rating: number; allowance: number },
 ): Promise<Result<TimeStudy>> {
-  const body = { excluded_cycles: changes.excluded, rating_pct: changes.ratingPct, allowance_pct: changes.allowancePct }
+  const body = { excluded_cycles: changes.excluded, rating: changes.rating, allowance: changes.allowance }
   return apiOrMock<TimeStudy>(`/time-study/${study.id}`, { method: 'PATCH', body: JSON.stringify(body) }, () =>
     recompute(study, changes),
   )
