@@ -7,7 +7,7 @@ ifeq ($(OS),Windows_NT)
   PY = python
 endif
 
-.PHONY: setup backend frontend dev test lint smoke
+.PHONY: setup backend frontend dev test lint smoke seed
 
 setup:
 	$(PY) -m venv $(VENV)
@@ -33,3 +33,6 @@ lint:
 
 smoke:
 	$(BIN)/python backend/scripts/smoke_gemini.py
+
+seed:
+	$(BIN)/python backend/scripts/seed.py
