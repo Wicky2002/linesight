@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { errorMessage, type Source } from '../api/client'
 import { useAuth } from '../auth/useAuth'
-import { Card, ErrorNote, PageHeader, Pill, SourceBadge, Spinner } from '../components/ui'
+import { Card, ErrorNote, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
+import { ChartCard, ColumnChart } from '../components/charts'
+import { dayLabel } from '../components/chartMath'
 import {
   EXAMPLE_REQUESTS,
   TOOL_LABELS,
@@ -351,37 +353,47 @@ export function WorkflowsPage() {
 }
 
 function ReplayCard({ replay }: { replay: Replay }) {
-  const max = Math.max(1, ...replay.by_day.map((d) => d.fired))
   const busyDays = replay.by_day.filter((d) => d.fired > 0)
+  const days = replay.by_day.filter((d) => new Date(`${d.date}T00:00:00`).getDay() !== 0) // Sundays closed
   return (
-    <Card title={`Replay: last ${replay.days} days`} aside={<span className="muted small">{replay.from} → {replay.to}</span>}>
-      <p className="explain" style={{ marginTop: 0 }}>
+    <ChartCard
+      title={`Replay: last ${replay.days} days`}
+      aside={<span className="muted small">{dayLabel(replay.from)} – {dayLabel(replay.to)}</span>}
+      table={{ head: ['Day', 'Times fired'], rows: replay.by_day.map((d) => [dayLabel(d.date, true), d.had_data ? d.fired : 'no data']) }}
+    >
+      <div className="stats" style={{ marginBottom: '0.5rem' }}>
+        <Stat label="Would have fired" value={replay.fired_total} unit="times" />
+        <Stat label="Days it fired" value={replay.days_fired} unit={`of ${replay.days_with_data}`} hint="days with data" />
+        <Stat label="Average per working day" value={replay.days_with_data ? (replay.fired_total / replay.days_with_data).toFixed(1) : '—'} />
+      </div>
+      <ColumnChart
+        labels={days.map((d) => dayLabel(d.date))}
+        fullLabels={days.map((d) => dayLabel(d.date, true))}
+        series={[{ id: 'fired', name: 'Times fired', color: 'var(--series-1)', values: days.map((d) => (d.had_data ? d.fired : null)) }]}
+        height={150}
+        yMax={2}
+        integer
+      />
+      <p className="small muted" style={{ margin: '0.25rem 0 0.75rem' }}>
         {replay.summary} Nothing was sent.
       </p>
-      <div className="replay-strip" aria-label="Times fired per day">
-        {replay.by_day.map((d) => (
-          <div
-            key={d.date}
-            className={`replay-day${d.had_data ? '' : ' replay-empty'}`}
-            title={`${d.date}: ${d.had_data ? `fired ${d.fired}` : 'no data'}`}
-            style={{ height: `${d.fired ? 12 + (d.fired / max) * 48 : 4}px` }}
-          />
-        ))}
-      </div>
       {busyDays.length > 0 && (
-        <ul className="steps" style={{ marginTop: '0.75rem' }}>
-          {busyDays.slice(-8).reverse().map((d) => (
-            <li key={d.date}>
-              <span className="step-kind">
-                {d.date} · {d.fired}×
-              </span>
-              <span>{d.items[0]?.reason}</span>
-              {d.items.length > 1 && <span className="small muted">and {d.items.length - 1} more</span>}
-            </li>
-          ))}
+        <ul className="steps">
+          {busyDays
+            .slice(-8)
+            .reverse()
+            .map((d) => (
+              <li key={d.date}>
+                <span className="step-kind">
+                  {dayLabel(d.date, true)} · {d.fired}×
+                </span>
+                <span>{d.items[0]?.reason}</span>
+                {d.items.length > 1 && <span className="small muted">and {d.items.length - 1} more</span>}
+              </li>
+            ))}
         </ul>
       )}
-    </Card>
+    </ChartCard>
   )
 }
 

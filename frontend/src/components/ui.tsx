@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react'
 import { useObjectUrl } from './helpers'
 import type { Source } from '../api/client'
+import { Sparkline } from './charts'
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
@@ -74,13 +75,55 @@ export function Spinner({ label = 'Working…' }: { label?: string }) {
   )
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone }) {
+export type Delta = { pct: number | null; goodWhenUp: boolean; vs: string }
+
+/** KPI tile: label, value (+unit), optional change vs a named period, hint and sparkline. */
+export function Stat({
+  label,
+  value,
+  unit,
+  hint,
+  tone,
+  delta,
+  trend,
+}: {
+  label: string
+  value: ReactNode
+  unit?: string
+  hint?: ReactNode
+  tone?: Tone
+  delta?: Delta
+  trend?: (number | null)[]
+}) {
   return (
     <div className={`stat ${tone ? `stat-${tone}` : ''}`}>
       <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
+      <div className="stat-value">
+        {value}
+        {unit && <span className="stat-unit">{unit}</span>}
+      </div>
+      {delta && <DeltaText {...delta} />}
       {hint && <div className="stat-hint">{hint}</div>}
+      {trend && <Sparkline values={trend} />}
     </div>
+  )
+}
+
+function DeltaText({ pct, goodWhenUp, vs }: Delta) {
+  if (pct === null) return <span className="stat-delta delta-flat">no earlier data</span>
+  const flat = Math.abs(pct) < 0.5
+  const good = flat ? null : pct > 0 === goodWhenUp
+  const cls = flat ? 'delta-flat' : good ? 'delta-good' : 'delta-bad'
+  const arrow = flat ? '→' : pct > 0 ? '▲' : '▼'
+  return (
+    <span className={`stat-delta ${cls}`}>
+      <span aria-hidden>{arrow}</span>
+      {flat ? 'no change' : `${Math.abs(pct).toFixed(1)}%`}
+      <span className="muted" style={{ fontWeight: 400 }}>
+        {' '}
+        vs {vs}
+      </span>
+    </span>
   )
 }
 
