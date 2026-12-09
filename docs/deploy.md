@@ -41,10 +41,11 @@ You need `gcloud`, Node 20+ and a Firebase project on the Blaze plan (Cloud Run 
      gcloud projects add-iam-policy-binding $PROJECT_ID --member=serviceAccount:$SA --role=$role
    done
    ```
-6. **Model Armor (optional, recommended).** Security > Model Armor > Create template in
-   `asia-south1` with *Prompt injection and jailbreak detection* on. Export its name before deploying:
-   `export MODEL_ARMOR_TEMPLATE=projects/$PROJECT_ID/locations/asia-south1/templates/linesight`.
-   Without it the API uses a small local check, and the audit log says `safety:local`.
+6. **Model Armor and the video bucket.** `PROJECT_ID=$PROJECT_ID ./scripts/deploy.sh setup` creates the Model Armor
+   template `linesight` (prompt injection, jailbreak and malicious-URL filters; `ARMOR_LOCATION`, default
+   `us-central1`), gives the Cloud Run service account `roles/modelarmor.user`, and creates the upload bucket for big
+   videos. `deploy.sh` (all) runs it first and passes `MODEL_ARMOR_TEMPLATE` and `UPLOAD_BUCKET` to the API.
+   If the template can't be made, the API keeps its small local check, and the audit log says `safety:local`.
 7. **Frontend config**: copy `frontend/.env.example` to `frontend/.env.production` and fill in the
    Firebase web config (Project settings > Your apps > Web). Leave `VITE_USE_MOCKS=never` in production.
 8. **Seed data and people** (from your machine, with a service-account key kept outside the repo):
@@ -81,9 +82,12 @@ python backend/scripts/smoke_api.py                    # signed-in calls, see th
 - Firebase Hosting gives a rewritten request **60 seconds**. A long time-study video can take longer.
   If it does, set `VITE_API_BASE=https://linesight-api-....run.app` in `frontend/.env.production` so the app
   calls Cloud Run directly (up to the 300 s set above). `CORS_ORIGINS` already allows the Hosting domains.
-- **Uploads: 32 MB per request.** Hosting and Cloud Run both cap a request at 32 MB. The quality photo (10 MB)
-  and measurement photo (15 MB) fit. The time-study API accepts videos up to 500 MB locally, but **deployed, a video
-  must be under ~31 MB**: record the operation at 720p for 1–2 minutes (about 10–25 MB on most phones), or trim it.
-  Lifting this needs the browser to upload straight to Cloud Storage and the API to read it from there. That is not built yet.
+- **Uploads: 32 MB per request.** Hosting and Cloud Run both cap a request at 32 MB. Photos fit (10 MB / 15 MB).
+  Time-study videos over 30 MB (up to 500 MB) go **straight from the browser to Cloud Storage** with a 15-minute
+  signed URL (`POST /time-study/upload-url`), and the API reads them from there (`app/uploads.py`). `deploy.sh setup`
+  creates the bucket `$PROJECT_ID-linesight-uploads` with CORS for the app, a rule that deletes anything older than
+  a day, and the two roles the Cloud Run service account needs (Storage Object Admin on the bucket, Service Account
+  Token Creator on itself, to sign without a key file). Without `UPLOAD_BUCKET`, videos over 30 MB are refused with
+  a clear message.
 - `AUTH_MODE=dev` must never be deployed. The script sets `firebase`.
 - `SCHEDULER_INTERVAL_S` stays `0` on Cloud Run: several instances would each run the timer.

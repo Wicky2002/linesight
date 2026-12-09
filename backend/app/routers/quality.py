@@ -10,6 +10,8 @@ POST /quality/models                        engineers, managers: train the anoma
 GET  /quality/models                        anyone: models and how they were trained (no weights)
 GET  /quality/models/{style_id}?view=       anyone: the full model, for checking pieces offline on a tablet
 POST /quality/offline                       inspectors: results a tablet made with no network
+POST /quality/manual                        inspectors: a result said aloud ("minor stain, left pocket") or typed
+POST /quality/live-token                    inspectors: one-use Gemini Live token for hands-free inspection
 
 How the anomaly model and Gemini share the work: app/quality/screening.py.
 """
@@ -24,7 +26,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import audit
+from app import audit, gemini
 from app.agents import coordinator, runtime
 from app.auth import AnyRole, Inspectors, User, require
 from app.config import settings
@@ -374,3 +376,85 @@ def upload_offline(
         by=user.uid,
     )
     return {"saved": saved}
+
+
+class SpokenDefect(BaseModel):
+    type: str
+    severity: Literal["minor", "major", "critical"] = "major"
+    location: str = Field("", max_length=80)
+    likely_operation_id: str | None = None
+
+
+class ManualResult(BaseModel):
+    style_id: str
+    line_id: str
+    result: Literal["pass", "fail"]
+    defects: list[SpokenDefect] = Field(default_factory=list, max_length=10)
+    note: str = Field("", max_length=300)
+    source: Literal["voice", "manual"] = "voice"
+
+
+@router.post("/manual")
+def record_manual(body: ManualResult, store: StoreDep, user: Inspectors, background: BackgroundTasks) -> dict:
+    """The inspector's own verdict, hands-free. It is a person's judgement, so it is also its own label."""
+    if not store.get("styles", body.style_id) or not store.get("lines", body.line_id):
+        raise HTTPException(404, detail={"message": f"Unknown style {body.style_id} or line {body.line_id}"})
+    ops = {o["id"] for o in store.query("operations", where=[("style_id", "==", body.style_id)])}
+    defects = []
+    for d in body.defects:
+        if d.type not in CHECKLIST and d.type != "other":
+            raise HTTPException(422, detail={"message": f"Unknown defect type {d.type}"})
+        defects.append(
+            {
+                "type": d.type,
+                "severity": d.severity,
+                "description": d.location,
+                "box_2d": [],
+                "likely_operation_id": d.likely_operation_id if d.likely_operation_id in ops else None,
+                "confidence": 1.0,
+            }
+        )
+    serious = [d for d in defects if d["severity"] in ("major", "critical")]
+    result = "fail" if body.result == "fail" and (serious or not defects) else "pass"
+    likely = next((d["likely_operation_id"] for d in serious or defects if d["likely_operation_id"]), None)
+    doc = store.add(
+        "inspections",
+        {
+            "style_id": body.style_id,
+            "line_id": body.line_id,
+            "date": factory_today(),
+            "inspector_id": user.uid,
+            "source": body.source,
+            "result": result,
+            "check_by_hand": False,
+            "defects": defects,
+            "likely_operation_id": likely,
+            "confidence": 1.0,
+            "reasons": [],
+            "notes": body.note,
+            "screened_by": "inspector",
+        },
+        prefix="in",
+    )
+    audit.record(
+        store,
+        actor=user.actor,
+        action=f"quality.{body.source}",
+        target=doc["id"],
+        details={"result": result, "defects": [d["type"] for d in defects], "line_id": body.line_id},
+        by=user.uid,
+    )
+    background.add_task(runtime.trigger_event, store, "inspection.completed", doc["id"], user.uid)
+    background.add_task(
+        coordinator.handle_event, store, {"type": "inspection.completed", "inspection_id": doc["id"]}, user.uid
+    )
+    return doc
+
+
+@router.post("/live-token")
+def inspector_live_token(user: Inspectors) -> dict[str, str]:
+    try:
+        token = gemini.live_token(settings.live_model)
+    except gemini.GeminiError as exc:
+        raise HTTPException(503, detail={"message": str(exc)}) from exc
+    return {"token": token, "model": settings.live_model}

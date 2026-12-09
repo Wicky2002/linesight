@@ -8,6 +8,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Apply the saved theme before first paint, so dark mode does not flash white.
+      try { const t = localStorage.getItem("linesight.theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t) } catch {}
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -2,7 +2,7 @@
  * Time study API (issue #4) + local SMV maths for sample-data mode (mirrors issue #2).
  * Field names follow docs/data-model.md (time_studies): rating 1.10 = 110 %, allowance 0.15 = 15 %.
  */
-import { apiOrMock, type Result } from '../api/client'
+import { apiFetch, apiOrMock, json, type Result } from '../api/client'
 import sample from '@examples/time-study.json'
 
 export type WorkElement = { name: string; duration_s: number }
@@ -87,9 +87,23 @@ export function recompute(study: TimeStudy, changes: { excluded?: number[]; rati
 
 const sampleStudy = sample as TimeStudy
 
-export function runTimeStudy(input: TimeStudyInput): Promise<Result<TimeStudy>> {
+/** Cloud Run and Hosting cap a request at 32 MB: bigger videos go straight to Cloud Storage. */
+export const DIRECT_UPLOAD_BYTES = 30 * 1024 * 1024
+
+async function uploadToStorage(video: File): Promise<string> {
+  const { upload_id, url, headers } = await apiFetch<{ upload_id: string; url: string; headers: Record<string, string> }>(
+    '/time-study/upload-url',
+    json({ content_type: video.type, size: video.size }),
+  )
+  const put = await fetch(url, { method: 'PUT', headers, body: video })
+  if (!put.ok) throw new Error(`Uploading the video failed (${put.status}). Try again, or trim it under 30 MB.`)
+  return upload_id
+}
+
+export async function runTimeStudy(input: TimeStudyInput): Promise<Result<TimeStudy>> {
   const form = new FormData()
-  form.append('video', input.video)
+  if (input.video.size > DIRECT_UPLOAD_BYTES) form.append('upload_id', await uploadToStorage(input.video))
+  else form.append('video', input.video)
   form.append('style_id', input.styleId)
   form.append('operation_id', input.operationId)
   form.append('line_id', input.lineId)

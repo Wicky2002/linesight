@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import audit, gemini
+from app import audit, gemini, uploads
 from app.auth import AnyRole, Engineers
 from app.config import settings
 from app.db import Doc, Store, factory_today, now_iso
@@ -52,9 +52,33 @@ class TimeStudyUpdate(BaseModel):
     allowance: float | None = Field(None, ge=ALLOWANCE_RANGE[0], le=ALLOWANCE_RANGE[1], description="0.15 = 15 %")
 
 
+class UploadRequest(BaseModel):
+    content_type: str
+    size: int = Field(..., ge=1)
+
+
+@router.post("/upload-url")
+def upload_url(body: UploadRequest, user: Engineers) -> dict[str, Any]:
+    """A signed URL to PUT a big video straight to Cloud Storage (see app/uploads.py)."""
+    mime = body.content_type.lower()
+    if mime not in VIDEO_SUFFIXES:
+        raise HTTPException(415, detail={"message": "The video must be an MP4, MOV, WebM or M4V file"})
+    if body.size > MAX_VIDEO_BYTES:
+        raise HTTPException(413, detail={"message": TOO_BIG})
+    if not uploads.enabled():
+        raise HTTPException(
+            409, detail={"message": "Videos over 30 MB need a storage bucket (UPLOAD_BUCKET) on the server."}
+        )
+    upload_id = uploads.new_id(VIDEO_SUFFIXES[mime])
+    try:
+        url = uploads.signed_put_url(upload_id, mime)
+    except Exception as exc:  # no credentials or no permission to sign
+        raise HTTPException(503, detail={"message": f"Could not prepare the upload: {exc}"[:300]}) from exc
+    return {"upload_id": upload_id, "url": url, "headers": {"Content-Type": mime}}
+
+
 @router.post("")
 async def create_time_study(
-    video: Annotated[UploadFile, File(description="1-2 minutes of one operation, phone held still, no faces")],
     style_id: Annotated[str, Form()],
     operation_id: Annotated[str, Form()],
     line_id: Annotated[str, Form()],
@@ -63,6 +87,10 @@ async def create_time_study(
     fps: Annotated[float | None, Form(ge=MIN_FPS, le=MAX_FPS, description="Default: TIME_STUDY_FPS (2)")] = None,
     rating: Annotated[float, Form(ge=RATING_RANGE[0], le=RATING_RANGE[1])] = DEFAULT_RATING,
     allowance: Annotated[float, Form(ge=ALLOWANCE_RANGE[0], le=ALLOWANCE_RANGE[1])] = DEFAULT_ALLOWANCE,
+    video: Annotated[
+        UploadFile | None, File(description="1-2 minutes of one operation, phone held still, no faces")
+    ] = None,
+    upload_id: Annotated[str | None, Form(description="Instead of video: an id from /time-study/upload-url")] = None,
 ) -> Doc:
     operation = store.get("operations", operation_id)
     if not operation or operation.get("style_id") != style_id:
@@ -70,13 +98,20 @@ async def create_time_study(
     if not store.get("lines", line_id):
         raise HTTPException(404, detail={"message": f"Line {line_id} not found"})
 
-    path = await _save_upload(video)
+    if video is not None:
+        path = await _save_upload(video)
+    elif upload_id:
+        path = await run_in_threadpool(_fetch_upload, upload_id)
+    else:
+        raise HTTPException(422, detail={"message": "Send the video, or an upload_id from /time-study/upload-url"})
     try:
         timing = await run_in_threadpool(analyze_video, path, operation=operation.get("name"), fps=fps)
     except TimeStudyError as exc:
         raise HTTPException(503, detail={"message": str(exc)}) from exc
     finally:
         path.unlink(missing_ok=True)
+        if upload_id:
+            await run_in_threadpool(uploads.delete, upload_id)
 
     doc = _from_timing(timing)
     doc.update(
@@ -187,6 +222,29 @@ async def _save_upload(video: UploadFile) -> Path:
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+    return path
+
+
+def _fetch_upload(upload_id: str) -> Path:
+    if not uploads.valid_id(upload_id):
+        raise HTTPException(422, detail={"message": "Unknown upload"})
+    fd, name = tempfile.mkstemp(prefix="linesight-", suffix=Path(upload_id).suffix)
+    os.close(fd)
+    path = Path(name)
+    try:
+        size = uploads.download(upload_id, path, MAX_VIDEO_BYTES)
+    except uploads.UploadsOff as exc:
+        path.unlink(missing_ok=True)
+        raise HTTPException(409, detail={"message": str(exc)}) from exc
+    except FileNotFoundError:
+        path.unlink(missing_ok=True)
+        raise HTTPException(404, detail={"message": "The upload was not found: upload the video again"}) from None
+    except ValueError:
+        path.unlink(missing_ok=True)
+        raise HTTPException(413, detail={"message": TOO_BIG}) from None
+    if size == 0:
+        path.unlink(missing_ok=True)
+        raise HTTPException(400, detail={"message": "The video is empty"})
     return path
 
 

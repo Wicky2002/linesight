@@ -80,6 +80,9 @@ class Settings:
     # Model Armor template for screening what managers type (#18), e.g.
     # projects/<p>/locations/us-central1/templates/<t>. Empty = local prompt-injection check only.
     model_armor_template: str = field(default_factory=lambda: os.getenv("MODEL_ARMOR_TEMPLATE", "").strip())
+    # Cloud Storage bucket for big time-study videos: the browser PUTs them there with a signed URL,
+    # because Cloud Run and Hosting cap a request at 32 MB. Empty = videos go in the request (local use).
+    upload_bucket: str = field(default_factory=lambda: os.getenv("UPLOAD_BUCKET", "").strip())
     # Seconds between in-process run-due checks; 0 = off (use Cloud Scheduler instead).
     scheduler_interval_s: int = field(default_factory=lambda: int(os.getenv("SCHEDULER_INTERVAL_S") or "0"))
 

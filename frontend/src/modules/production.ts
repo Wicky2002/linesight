@@ -66,6 +66,16 @@ export const listOutput = (date: string) => apiFetch<LineOutput[]>(`/output?date
 export const recordOutput = (line_id: string, hour: number, pieces: number, date?: string) =>
   apiFetch<{ vs_target: VsTarget }>('/output', json({ line_id, hour, pieces, ...(date ? { date } : {}) }))
 export const listForecasts = () => apiFetch<Forecast[]>('/orders/forecast')
+export type NewOrder = {
+  id: string
+  style_id: string
+  buyer: string
+  quantity: number
+  due_date: string
+  line_ids: string[]
+  good_pieces_before: number
+}
+export const saveOrder = (o: NewOrder) => apiFetch<unknown>('/orders', json(o))
 export const findCauses = (line_id: string, date: string) =>
   apiFetch<CauseReport>(`/insights/causes?line_id=${encodeURIComponent(line_id)}&date=${date}`)
 export const listLines = () => apiFetch<Line[]>('/lines')

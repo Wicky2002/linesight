@@ -287,8 +287,9 @@ def test_line_plan_returns_before_after_and_explanation(client, store) -> None:
 
 
 def test_latest_approved_plan_is_the_before(client) -> None:
-    # The seed's approved L1 plan has 11 people.
-    body = client.post("/line-plan", json=plan_request(workers=11), headers=ENGINEER).json()
+    # The seed's approved L1 plan has 10 people (one on placket set: about 54 an hour).
+    body = client.post("/line-plan", json=plan_request(workers=10), headers=ENGINEER).json()
+    assert body["before"]["pieces_per_hour"] == pytest.approx(54.5, abs=0.1)
     assert body["before_source"] == "given"
     assert body["before"]["assignments"][0]["operation_ids"] == ["op-01", "op-08"]
 
@@ -372,3 +373,66 @@ def test_endpoints_are_in_the_openapi_docs(client) -> None:
     assert "post" in paths["/line-plan"]
     assert "post" in paths["/line-plan/{plan_id}/decision"]
     assert "get" in paths["/styles/{style_id}/operations"]
+
+
+# --- big videos through Cloud Storage --------------------------------------------------------------
+
+
+def test_big_video_goes_through_a_signed_upload(client, gemini, monkeypatch) -> None:
+    import dataclasses
+
+    from app import uploads
+    from app.config import settings
+
+    assert (
+        client.post(
+            "/time-study/upload-url", json={"content_type": "video/mp4", "size": 80_000_000}, headers=ENGINEER
+        ).status_code
+        == 409
+    )
+    monkeypatch.setattr(uploads, "settings", dataclasses.replace(settings, upload_bucket="test-bucket"))
+    monkeypatch.setattr(uploads, "signed_put_url", lambda uid, mime: f"https://storage.example/{uid}?sig=1")
+    stored: dict[str, bytes] = {}
+    deleted: list[str] = []
+
+    def download(uid, dest, max_bytes):
+        if uid not in stored:
+            raise FileNotFoundError(uid)
+        dest.write_bytes(stored[uid])
+        return len(stored[uid])
+
+    monkeypatch.setattr(uploads, "download", download)
+    monkeypatch.setattr(uploads, "delete", deleted.append)
+
+    r = client.post("/time-study/upload-url", json={"content_type": "video/mp4", "size": 80_000_000}, headers=ENGINEER)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["url"].startswith("https://storage.example/") and body["upload_id"].endswith(".mp4")
+    assert (
+        client.post(
+            "/time-study/upload-url", json={"content_type": "text/plain", "size": 5}, headers=ENGINEER
+        ).status_code
+        == 415
+    )
+    assert (
+        client.post(
+            "/time-study/upload-url", json={"content_type": "video/mp4", "size": 5}, headers=bearer("inspector")
+        ).status_code
+        == 403
+    )
+
+    stored[body["upload_id"]] = b"\x00" * 4096  # what the browser PUT
+    data = {"style_id": "ST-1042", "operation_id": "op-08", "line_id": "L1", "upload_id": body["upload_id"]}
+    r = client.post("/time-study", data=data, headers=ENGINEER)
+    assert r.status_code == 200, r.text
+    assert gemini.calls[-1]["existed"] and not gemini.calls[-1]["path"].exists()  # temp file cleaned up
+    assert deleted == [body["upload_id"]]
+    gone = {**data, "upload_id": "0" * 32 + ".mp4"}
+    assert client.post("/time-study", data=gone, headers=ENGINEER).status_code == 404
+    assert client.post("/time-study", data={**data, "upload_id": "../etc/passwd"}, headers=ENGINEER).status_code == 422
+    assert (
+        client.post(
+            "/time-study", data={k: v for k, v in data.items() if k != "upload_id"}, headers=ENGINEER
+        ).status_code
+        == 422
+    )

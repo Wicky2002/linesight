@@ -190,3 +190,24 @@ def test_offline_results_upload(client, store) -> None:
     saved = [store.get("inspections", i) for i in r.json()["saved"]]
     assert [d["result"] for d in saved] == ["check_by_hand", "pass"]
     assert all(d["source"] == "offline" and d["date"] == "2026-01-05" for d in saved)
+
+
+def test_inspector_records_a_result_by_voice(client, store) -> None:
+    body = {
+        "style_id": "ST-1042",
+        "line_id": "L1",
+        "result": "fail",
+        "defects": [
+            {"type": "stain", "severity": "minor", "location": "left pocket"},
+            {"type": "skipped_stitches", "severity": "major", "location": "placket", "likely_operation_id": "op-03"},
+        ],
+    }
+    r = client.post("/quality/manual", json=body, headers=bearer("inspector"))
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    assert doc["result"] == "fail" and doc["source"] == "voice" and doc["likely_operation_id"] == "op-03"
+    only_minor = {**body, "defects": [body["defects"][0]]}
+    assert client.post("/quality/manual", json=only_minor, headers=bearer("inspector")).json()["result"] == "pass"
+    bad = {**body, "defects": [{"type": "rainbow"}]}
+    assert client.post("/quality/manual", json=bad, headers=bearer("inspector")).status_code == 422
+    assert client.post("/quality/manual", json=body, headers=bearer("manager")).status_code == 403

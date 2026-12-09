@@ -2,6 +2,7 @@ import { NavLink, Navigate, Outlet } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { ROLE_LABELS } from '../auth/roles'
 import { visibleNav, type NavItem } from '../nav'
+import { ThemeSwitch } from './ThemeSwitch'
 
 export function AppLayout() {
   const { user, demoMode, signOut } = useAuth()
@@ -36,6 +37,7 @@ export function AppLayout() {
         <header className="topbar">
           {demoMode && <span className="pill pill-check">Demo login</span>}
           <span className="spacer" />
+          <ThemeSwitch />
           <span className="user">
             <strong>{user.displayName}</strong>
             <span className="muted"> · {user.role ? ROLE_LABELS[user.role] : 'No role'}</span>
