@@ -107,3 +107,35 @@ export async function loadDashboard(date: string): Promise<{ data: DashboardSumm
     sources: { quality, approvals: approvals.source === 'api', production: false },
   }
 }
+
+export type DayTotals = {
+  pieces: number
+  per_hour: number | null
+  inspections: number
+  failed: number
+  defect_rate: number | null
+  batches: number
+  batch_pass_rate: number | null
+}
+
+export type Trends = {
+  from: string
+  to: string
+  days: number
+  lines: string[]
+  target_per_hour: Record<string, number | null>
+  series: { date: string; weekday: number; lines: Record<string, DayTotals> }[]
+  totals: { current: DayTotals; previous: DayTotals; by_line: Record<string, DayTotals>; previous_by_line: Record<string, DayTotals> }
+  defects_by_type: { type: string; count: number }[]
+  failures_by_operation: { operation_id: string; name: string; count: number }[]
+}
+
+/** Daily numbers for the dashboard charts (real API only: charts of sample data would mislead). */
+export function loadTrends(days: number, end: string): Promise<Trends> {
+  return apiFetch<Trends>(`/dashboard/trends?days=${days}&end=${end}`)
+}
+
+/** Sundays are closed: drop them from day-by-day charts so lines don't dip to zero. */
+export function workingDays(t: Trends): Trends['series'] {
+  return t.series.filter((d) => d.weekday !== 6)
+}

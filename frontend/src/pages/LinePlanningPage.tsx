@@ -169,8 +169,9 @@ export function LinePlanningPage() {
           </Card>
 
           <div className="grid grid-2">
-            <PlanCard title="Before" side={plan.before} names={names} ideal={plan.total_smv / plan.workers} />
-            <PlanCard title="After" side={plan.after} names={names} ideal={plan.total_smv / plan.workers} />
+            {/* one scale for both, so the shorter bottleneck is visible */}
+            <PlanCard title="Before" side={plan.before} names={names} ideal={plan.total_smv / plan.workers} max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1} />
+            <PlanCard title="After" side={plan.after} names={names} ideal={plan.total_smv / plan.workers} max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1} />
           </div>
         </>
       )}
@@ -184,12 +185,12 @@ function PlanStatus({ status }: { status: LinePlan['status'] }) {
   return <Pill tone="info">Draft</Pill>
 }
 
-function PlanCard({ title, side, names, ideal }: { title: string; side: PlanSide; names: Record<string, string>; ideal: number }) {
+function PlanCard({ title, side, names, ideal, max }: { title: string; side: PlanSide; names: Record<string, string>; ideal: number; max: number }) {
   return (
     <Card title={title} aside={<span className="muted small">cycle {side.cycle_time_min.toFixed(2)} min</span>}>
       <HBars
         unit=" min"
-        max={Math.max(side.cycle_time_min, ideal) * 1.25}
+        max={Math.max(max, ideal * 1.1)}
         target={ideal}
         targetLabel="Ideal load per worker"
         bars={side.assignments.map((a) => ({
