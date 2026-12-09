@@ -19,7 +19,8 @@ clips have been timed. Until then, quote no accuracy numbers.
    - the SMV difference in percent;
    - LineSight's time against the stopwatch's;
    - which fps worked better.
-4. To rebuild the page without calling Gemini again, add `--from-saved`.
+4. Saved answers are reused on the next run, so changing the stopwatch file or the report costs
+   nothing. Add `--retime` to time the clips again, or `--from-saved` to be sure Gemini is not called.
 
 A dry run on the generated clips (`--truth samples/videos/synthetic-truth.csv`) checks the setup.
 Its numbers say how well Gemini times the synthetic workbench, not a real operator.

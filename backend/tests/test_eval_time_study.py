@@ -47,8 +47,23 @@ def test_bad_stopwatch_files_say_what_is_wrong(tmp_path, text, error) -> None:
         ev.load_truth(write(tmp_path, text))
 
 
+def test_a_spreadsheet_byte_order_mark_and_comment_lines(tmp_path) -> None:
+    path = tmp_path / "stopwatch.csv"
+    path.write_bytes("\ufeff# from Excel\nvideo,cycle,start_s,end_s\n# note\na.mp4,1,1,2\na.mp4,2,x,3\n".encode())
+    with pytest.raises(ev.TruthFileError, match="line 5: cycle"):  # the real line in the file
+        ev.load_truth(path)
+    path.write_bytes("\ufeffvideo,cycle,start_s,end_s\na.mp4,1,1,2\n".encode())
+    assert ev.load_truth(path) == {"a.mp4": [(1.0, 2.0)]}
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf"])
+def test_not_a_number_is_refused(tmp_path, bad) -> None:
+    with pytest.raises(ev.TruthFileError, match="must be seconds"):
+        ev.load_truth(write(tmp_path, f"video,cycle,start_s,end_s\na.mp4,1,{bad},{bad}\n"))
+
+
 def test_the_committed_stopwatch_files_load() -> None:
-    assert ev.load_truth(ROOT / "samples/videos/stopwatch.csv") == {}  # a template until someone times the clips
+    assert isinstance(ev.load_truth(ROOT / "samples/videos/stopwatch.csv"), dict)
     synthetic = ev.load_truth(ROOT / "samples/videos/synthetic-truth.csv")
     assert set(synthetic) == {"synthetic-label-attach.mp4", "synthetic-side-seam.mp4"}
 
@@ -89,14 +104,15 @@ def test_compare_measures_cycle_and_smv_error() -> None:
     assert (r.paired, r.missed, r.extra) == (4, 0, 0)
     assert r.duration_mae_s == 0.5  # (0.5 + 0.5 + 0 + 1.0) / 4
     assert r.boundary_mae_s == 0.25  # (0.5 + 0 + 0 + 0.5 + 0 + 0 + 0 + 1.0) / 8
-    # Stopwatch mean 10.5 s -> 0.175 min x 1.15 = 0.20125; Gemini mean 10.25 s -> 0.1965
-    assert (r.smv_stopwatch, r.smv_linesight) == (0.2, 0.2)
-    assert r.smv_diff_pct == 0.0
+    # Stopwatch mean 10.5 s -> 0.175 min x 1.15 = 0.20125; Gemini mean 10.25 s -> 0.19646
+    assert (r.smv_stopwatch, r.smv_linesight) == (0.2, 0.2)  # as shown
+    assert r.smv_diff_pct == pytest.approx(-2.381, abs=0.001)  # the real gap, not the rounded one
 
 
 def test_smv_difference_in_percent() -> None:
     r = ev.compare("a.mp4", 2, [(0, 60), (60, 120)], [(0, 66), (66, 132)])
-    assert (r.smv_stopwatch, r.smv_linesight, r.smv_diff_pct) == (1.15, 1.27, 10.4)
+    assert (r.smv_stopwatch, r.smv_linesight) == (1.15, 1.27)
+    assert r.smv_diff_pct == pytest.approx(10.0)
 
 
 def test_nothing_found() -> None:
@@ -110,9 +126,20 @@ def test_summary_weights_by_cycles_and_picks_the_best_fps() -> None:
         ev.compare("a.mp4", 5, TRUTH, [(1.2, 11.0), (11.0, 21.0), (21.0, 33.0), (33.0, 43.2)], elapsed_s=40),
     ]
     two, five = ev.summarize(rows)
-    assert (two.fps, two.paired, two.stopwatch_cycles, two.duration_mae_s) == (2, 3, 4, 0.17)
-    assert (five.paired, five.duration_mae_s, five.mean_elapsed_s) == (4, 0.1, 40.0)
+    assert (two.fps, two.paired, two.stopwatch_cycles) == (2, 3, 4)
+    assert two.duration_mae_s == pytest.approx(0.5 / 3)
+    assert (five.paired, five.mean_elapsed_s) == (4, 40.0) and five.duration_mae_s == pytest.approx(0.1)
     assert ev.best_fps([two, five]) is five  # found every cycle
+
+
+def test_split_cycles_do_not_win() -> None:
+    truth = [(0.0, 10.0), (10.0, 20.0)]
+    halves = ev.compare("a.mp4", 5, truth, [(0, 5), (5, 10), (10, 15), (15, 20)])  # IoU 0.5: "found"
+    near = ev.compare("a.mp4", 2, truth, [(0.5, 10.0)])
+    assert (halves.paired, halves.extra) == (2, 2)
+    split, close = ev.summarize([halves, near])[::-1]
+    assert ev.agreement(split) == 0.5 and ev.agreement(close) == 0.5
+    assert ev.best_fps([split, close]) is close  # same agreement, smaller error
 
 
 def test_on_a_tie_the_lower_fps_wins() -> None:
@@ -126,7 +153,7 @@ def test_report() -> None:
         rows, truth_file="samples/videos/x.csv", model="gemini-x", manual_minutes=12, synthetic=True
     )
     assert "> **Synthetic clips.**" in text
-    assert "| 2 | 1 | 4 of 4 | 0.00 s | 0.0% | 30 s |" in text
+    assert "| 2 | 1 | 4 of 4 | 0 | 0.00 s | 0.0% | 30 s |" in text
     assert "**2 fps is better** for these clips: it found 4 of 4 cycles with an average error of 0.00 s." in text
     assert "Timing these clips with a stopwatch took about 12 minutes; LineSight took 0.5 minutes at 2 fps." in text
     assert "| synthetic-a.mp4 | 5 | 4 | 4 | 0 | 0 | 0.00 s | 0.00 s | 0.20 | 0.20 | 0.0% | no |" in text
@@ -149,7 +176,7 @@ def script(monkeypatch, tmp_path):
 def fake_analyze(calls):
     truth = ev.load_truth(ROOT / "samples/videos/synthetic-truth.csv")
 
-    def analyze(path, *, fps, model):
+    def analyze(path, *, fps, model):  # noqa: ARG001
         calls.append((path.name, fps))
         shift = 0.2 if fps == 2 else 0.1
         cycles = tuple(
@@ -188,18 +215,29 @@ def test_script_times_every_clip_at_every_fps_and_writes_the_report(script, monk
     report = out.read_text()
     assert "Synthetic clips" in report and "`samples/videos/synthetic-truth.csv`" in report
     assert "**5 fps is better**" in report  # its boundaries were closer
-    saved = json.loads((tmp_path / "results/synthetic-side-seam@5fps.json").read_text())
-    assert saved["model"] == "gemini-test"
+    model = script.settings.gemini_model
+    saved = json.loads((tmp_path / f"results/synthetic-side-seam.mp4@5fps@{model}.json").read_text())
+    assert saved["fps"] == 5
 
-    # The report can be rebuilt from the saved answers without Gemini.
+    # Saved answers are reused: a second run (or --from-saved) does not call Gemini.
     calls.clear()
-    monkeypatch.setattr("sys.argv", [*argv, "--from-saved"])
     out.unlink()
     assert script.main() == 0 and calls == [] and out.read_text() == report
+    monkeypatch.setattr("sys.argv", [*argv, "--from-saved"])
+    assert script.main() == 0 and calls == []
+    monkeypatch.setattr("sys.argv", [*argv, "--retime"])
+    assert script.main() == 0 and len(calls) == 4
+
+    # A damaged saved answer is explained, not a traceback.
+    (tmp_path / f"results/synthetic-side-seam.mp4@5fps@{model}.json").write_text("{trunc")
+    monkeypatch.setattr("sys.argv", argv)
+    assert script.main() == 1
+    assert "is damaged: delete it and run again" in capsys.readouterr().err
 
 
-def test_script_explains_an_empty_stopwatch_file(script, monkeypatch, capsys) -> None:
-    monkeypatch.setattr("sys.argv", ["eval", "--truth", str(ROOT / "samples/videos/stopwatch.csv")])
+def test_script_explains_an_empty_stopwatch_file(script, monkeypatch, capsys, tmp_path) -> None:
+    empty = write(tmp_path, "# not timed yet\nvideo,cycle,start_s,end_s\n")
+    monkeypatch.setattr("sys.argv", ["eval", "--truth", str(empty)])
     assert script.main() == 1
     assert "has no cycles yet: time each clip by hand first" in capsys.readouterr().err
 
