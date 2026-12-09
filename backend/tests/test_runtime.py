@@ -121,6 +121,85 @@ def test_toolbox_guards_and_idempotency(store) -> None:
     assert box.messages_sent == 1
 
 
+def test_rerunning_does_not_repeat_alerts(client, store) -> None:
+    wid = _save(store, DEFECTS, "wf-defects")
+    first = client.post(f"/workflows/{wid}/run", json={}).json()
+    for _ in range(2):
+        again = client.post(f"/workflows/{wid}/run", json={}).json()
+        assert again["status"] == "done" and again["messages_sent"] == 0
+        assert "already done" in again["summary"]
+    assert len(store.query("messages")) == 1 == first["messages_sent"]
+
+
+def test_rerunning_does_not_repeat_approvals(client, store) -> None:
+    wid = _save(store, BATCH, "wf-batch")
+    first = client.post(f"/workflows/{wid}/run", json={}).json()
+    second = client.post(f"/workflows/{wid}/run", json={}).json()
+    third = client.post(f"/workflows/{wid}/run", json={}).json()
+    assert sorted(second["approval_ids"]) == sorted(third["approval_ids"]) == sorted(first["approval_ids"])
+    mine = [a for a in store.query("approvals") if a.get("workflow_id") == wid]
+    assert len(mine) == 2  # one hold + one email for B-102, not six
+
+    # Deciding them finishes every run that was waiting on them.
+    for ap_id in first["approval_ids"]:
+        assert client.post(f"/approvals/{ap_id}/decide", json={"decision": "approve"}).status_code == 200
+    for run in (first, second, third):
+        assert store.get("workflow_runs", run["id"])["status"] == "done"
+
+    # Once decided they are not asked for again.
+    fourth = client.post(f"/workflows/{wid}/run", json={}).json()
+    assert fourth["status"] == "done" and fourth["approval_ids"] == []
+    assert len([a for a in store.query("approvals") if a.get("workflow_id") == wid]) == 2
+
+
+def test_event_and_manual_runs_share_the_same_alert(store) -> None:
+    from app.workflows import dry_run
+
+    wf = Workflow.model_validate(DEFECTS)
+    fired = dry_run.run(wf, store, factory_yesterday())["fired"]
+    assert len(fired) == 1
+    kw = {"workflow_id": "w", "workflow": wf, "max_messages": 5, "day": factory_yesterday(), "fired": fired}
+    event = ToolBox(store, run_id="r-event", **kw)
+    manual = ToolBox(store, run_id="r-manual", **kw)
+    assert event.send_alert("supervisor", "Line 1 is over 3%", "L1")["status"] == "queued"
+    assert manual.send_alert("supervisor", "Line 1 is over 3%", "L1")["status"] == "already_sent"
+
+
+def test_approval_target_is_cleaned_up(store) -> None:
+    wf = Workflow.model_validate(BATCH)
+    box = ToolBox(store, workflow_id="w", workflow=wf, run_id="r1", max_messages=5)
+    ids = {
+        box.request_approval("hold_batch", spelled, "Hold it")["approval_id"]
+        for spelled in ("B-102", "batch B-102", "b-102.", "Batch: B-102")
+    }
+    assert len(ids) == 1 and store.get("approvals", ids.pop())["target"] == "B-102"
+    email = box.request_approval("send_email", "batch B-102", "Email buyer", {"to_role": "merchandiser"})
+    assert store.get("approvals", email["approval_id"])["target"] == "B-102"
+
+
+def test_double_click_carries_out_once(client, store) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    wid = _save(store, BATCH, "wf-batch")
+    run = client.post(f"/workflows/{wid}/run", json={}).json()
+    email = next(a for a in run["approval_ids"] if store.get("approvals", a)["kind"] == "send_email")
+    with ThreadPoolExecutor(4) as pool:
+        codes = list(
+            pool.map(
+                lambda _: client.post(f"/approvals/{email}/decide", json={"decision": "approve"}).status_code,
+                range(4),
+            )
+        )
+    assert sorted(codes) == [200, 409, 409, 409]
+    assert len([m for m in store.query("messages") if m.get("approval_id") == email]) == 1
+
+
+def test_failed_approval_goes_back_to_pending(client, store) -> None:
+    store.set("approvals", "ap-gone", {"kind": "hold_batch", "target": "B-999", "status": "pending"})
+    assert client.post("/approvals/ap-gone/decide", json={"decision": "approve"}).status_code == 409
+    assert store.get("approvals", "ap-gone")["status"] == "pending"
+
+
 def test_active_workflow_runs_when_an_inspection_is_saved(client, store, monkeypatch) -> None:
     _save(store, DEFECTS, "wf-live", status="active")
     _save(store, DEFECTS, "wf-paused", status="paused")

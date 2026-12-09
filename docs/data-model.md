@@ -162,22 +162,27 @@ Workflow JSON (`backend/app/workflows/schema.py` is the source of truth):
 | by | string \| null | uid of the manager who ran it (or the inspector whose check triggered it) |
 
 ### approvals (#14, #22)
-Decided with `POST /approvals/{id}/decide` (managers). Approving carries the action out.
+Decided with `POST /approvals/{id}/decide` (managers). Approving carries the action out. The decision claims the approval in a transaction (`pending` → `deciding`), so a double-click carries it out once.
+
+The id is `ap_<hash(workflow_id, date, kind, target)>`, so re-running a workflow finds the approval it already asked for (pending or decided) instead of making another. `target` is cleaned up first (`batch B-102` → `B-102`).
 
 | field | type | notes |
 |---|---|---|
 | kind | string | `hold_batch` · `send_email` · `move_workers` |
-| target | string | e.g. batch id |
+| target | string | e.g. batch id (cleaned up to the real id) |
 | summary | string | one line for the approver |
 | details | map | `send_email`: `{to_role, message, line_id}` |
 | requested_by | string | `agent:<name>` or user id |
-| workflow_id, workflow_run_id | string \| null | |
-| status | string | `pending` · `approved` · `rejected` |
+| workflow_id, workflow_run_id | string \| null | the run that first asked |
+| date | string | data day it is about |
+| status | string | `pending` · `deciding` (for a moment) · `approved` · `rejected` |
 | decided_by, decided_at, note | string \| null | |
 | outcome | map | what approving did, e.g. `{batch, ship_decision}` or `{emails_queued}` |
 
 ### messages (#14, delivered by #16)
 Written by the workflow agent's `send_alert` tool (and by approved `send_email`). The alerts module sends `queued` ones by Google Chat or Gmail and sets `status`.
+
+Agent messages have id `msg_<hash(workflow_id, date, user, line_id, what fired)>`: one per person per line per triggering inspection/batch, so manual re-runs and event runs never send the same alert twice.
 
 | field | type | notes |
 |---|---|---|
@@ -185,6 +190,7 @@ Written by the workflow agent's `send_alert` tool (and by approved `send_email`)
 | channel | string | `chat` · `email` |
 | body | string | ≤ 500 characters |
 | line_id | string \| null | |
+| date | string | data day it is about (agent messages) |
 | run_id, workflow_id, approval_id | string \| null | where it came from |
 | status | string | `queued` → `sent` · `failed` |
 | created_at | string | |

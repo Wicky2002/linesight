@@ -65,6 +65,10 @@ class Store(Protocol):
     def get(self, collection: str, doc_id: str) -> Doc | None: ...
     def set(self, collection: str, doc_id: str, data: Doc, merge: bool = False) -> Doc: ...
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc: ...
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        """Atomically merge `data` only if doc[field] == expected. Returns the doc, or None if it did not match."""
+        ...
+
     def query(
         self,
         collection: str,
@@ -114,6 +118,15 @@ class MemoryStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        _check(collection)
+        with self._lock:
+            doc = self._data[collection].get(doc_id)
+            if doc is None or doc.get(field) != expected:
+                return None
+            doc.update(copy.deepcopy(data))
+            return copy.deepcopy(doc)
 
     def query(
         self,
@@ -173,6 +186,23 @@ class FirestoreStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        from google.cloud.firestore_v1 import transactional
+
+        _check(collection)
+        ref = self._db.collection(collection).document(doc_id)
+
+        @transactional
+        def claim(txn) -> Doc | None:
+            snap = ref.get(transaction=txn)
+            doc = snap.to_dict() if snap.exists else None
+            if doc is None or doc.get(field) != expected:
+                return None
+            txn.set(ref, data, merge=True)
+            return {**doc, **data}
+
+        return claim(self._db.transaction())
 
     def query(
         self,
