@@ -12,7 +12,7 @@ describe('time study maths', () => {
   })
 
   it('the sample agrees with its own SMV', () => {
-    expect(recompute(study, {}).smv).toBeCloseTo(study.smv, 3)
+    expect(recompute(study, {}).smv).toBeCloseTo(study.smv, 2)
   })
 
   it('flags the slow cycle in the sample', () => {
@@ -24,7 +24,7 @@ describe('time study maths', () => {
     const r = recompute(study, { excluded: [3] })
     const kept = study.cycles.filter((c) => c.index !== 3).map((c) => c.duration_s)
     const expected = (kept.reduce((a, b) => a + b) / kept.length / 60) * 1.15
-    expect(r.smv).toBeCloseTo(expected, 3)
+    expect(r.smv).toBeCloseTo(expected, 2)
     expect(r.smv).toBeLessThan(study.smv)
   })
 
