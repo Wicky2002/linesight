@@ -1,0 +1,34 @@
+{
+  "style_id": "ST-1043",
+  "style": "Men's polo, full make-up",
+  "line_id": "L1",
+  "workers": 6,
+  "target_per_hour": 55,
+  "operations": [
+    {"id": "op-01", "sequence": 1, "name": "Shoulder join", "machine": "overlock", "smv": 0.45},
+    {"id": "op-02", "sequence": 2, "name": "Collar make", "machine": "single needle", "smv": 0.60},
+    {"id": "op-03", "sequence": 3, "name": "Collar attach", "machine": "single needle", "smv": 0.85},
+    {"id": "op-04", "sequence": 4, "name": "Placket set", "machine": "single needle", "smv": 1.10},
+    {"id": "op-05", "sequence": 5, "name": "Sleeve attach", "machine": "overlock", "smv": 0.95},
+    {"id": "op-06", "sequence": 6, "name": "Side seam", "machine": "overlock", "smv": 0.70},
+    {"id": "op-07", "sequence": 7, "name": "Sleeve hem", "machine": "flatlock", "smv": 0.50},
+    {"id": "op-08", "sequence": 8, "name": "Bottom hem", "machine": "flatlock", "smv": 0.55},
+    {"id": "op-09", "sequence": 9, "name": "Label attach", "machine": "single needle", "smv": 0.30},
+    {"id": "op-10", "sequence": 10, "name": "Button attach", "machine": "button", "smv": 0.40}
+  ],
+  "precedence": [
+    ["op-02", "op-03"],
+    ["op-01", "op-03"],
+    ["op-03", "op-04"],
+    ["op-03", "op-09"],
+    ["op-01", "op-05"],
+    ["op-05", "op-06"],
+    ["op-05", "op-07"],
+    ["op-06", "op-08"],
+    ["op-04", "op-10"]
+  ],
+  "current": {
+    "stations": [["op-01", "op-02"], ["op-03"], ["op-04"], ["op-05", "op-06"], ["op-07", "op-08"], ["op-09", "op-10"]],
+    "workers": [1, 1, 1, 1, 1, 1]
+  }
+}
