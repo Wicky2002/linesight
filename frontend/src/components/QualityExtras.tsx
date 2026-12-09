@@ -1,19 +1,11 @@
 /** Quality page parts: the anomaly heatmap, the review bar, offline checking and the model card. */
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from '../api/client'
-import { Card, ErrorNote, Pill, Spinner, Stat } from './ui'
+import { Card, DropZone, ErrorNote, Pill, Spinner, Stat } from './ui'
 import { ChartCard, ColumnChart } from './charts'
 import { formatPct } from './chartMath'
 import { DEFECT_LABELS, getScores, reviewInspection, type Inspection, type QualityScores } from '../modules/quality'
-import {
-  downloadModel,
-  flushQueue,
-  listModels,
-  queued,
-  trainModel,
-  type AnomalyModel,
-  type AnomalySummary,
-} from '../modules/anomaly'
+import { downloadModel, flushQueue, listModels, queued, trainModel, type AnomalyModel, type AnomalySummary } from '../modules/anomaly'
 
 /** Shade the patches the anomaly model found unusual (ratio > 0.6), and box the flagged area. */
 export function AnomalyOverlay({ anomaly }: { anomaly: NonNullable<Inspection['anomaly']> }) {
@@ -25,17 +17,7 @@ export function AnomalyOverlay({ anomaly }: { anomaly: NonNullable<Inspection['a
   return (
     <g>
       {cells.map((v, i) =>
-        v > 0.6 ? (
-          <rect
-            key={i}
-            x={(i % grid) * w}
-            y={Math.floor(i / grid) * w}
-            width={w}
-            height={w}
-            fill="var(--fail-mark)"
-            opacity={Math.min(0.45, (v - 0.6) * 0.5)}
-          />
-        ) : null,
+        v > 0.6 ? <rect key={i} x={(i % grid) * w} y={Math.floor(i / grid) * w} width={w} height={w} fill="var(--fail-mark)" opacity={Math.min(0.45, (v - 0.6) * 0.5)} /> : null,
       )}
       {anomaly.box && (
         <rect
@@ -64,6 +46,10 @@ export function ScreeningNote({ result }: { result: Inspection }) {
   if (!result.screened_by) return null
   const a = result.anomaly
   let text = SCREEN_TEXT[result.screened_by]
+  if (result.source === 'offline')
+    text = a?.flagged
+      ? 'Checked on this device by the anomaly model only. It can tell something is unusual, not what the defect is.'
+      : 'Checked on this device by the anomaly model only; nothing unusual found.'
   if (result.screened_by === 'anomaly+gemini') text += a?.flagged ? ' the flagged area (dashed box), zoomed in.' : ' the whole piece.'
   return (
     <p className="muted small">
@@ -207,8 +193,8 @@ export function OfflineCard({
   return (
     <Card title="Offline checking" aside={offline ? <Pill tone="check">Offline</Pill> : <Pill tone="pass">Online</Pill>}>
       <p className="card-sub">
-        The anomaly model runs on this device, so pieces can still be screened when the WiFi drops. It flags anything unusual; it cannot name the defect,
-        so flagged pieces are saved as "check by hand".
+        The anomaly model runs on this device, so pieces can still be screened when the WiFi drops. It flags anything unusual; it cannot name the defect, so flagged pieces are
+        saved as "check by hand".
       </p>
       <div className="row">
         <button type="button" className="btn" disabled={busy || offline} onClick={download}>
@@ -313,18 +299,18 @@ export function ModelCard({ styleId, canTrain }: { styleId: string; canTrain: bo
       <div className="section-title">Model for {styleId}</div>
       {mine ? (
         <p className="small">
-          Trained on {mine.trained_on} photos of good pieces{mine.trained_at ? ` on ${mine.trained_at.slice(0, 10)}` : ''}; {mine.bank_rows} normal
-          patches; threshold {mine.threshold}.
+          Trained on {mine.trained_on} photos of good pieces
+          {mine.trained_at ? ` on ${mine.trained_at.slice(0, 10)}` : ''}; {mine.bank_rows} normal patches; threshold {mine.threshold}.
         </p>
       ) : (
         <p className="muted small">No anomaly model yet: every piece goes to Gemini.</p>
       )}
       {canTrain && (
         <div className="inline-form">
-          <label>
-            <span className="field-label">Photos of good pieces (50+ is best, same view and light)</span>
-            <input type="file" accept="image/*" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
-          </label>
+          <div className="file-field">
+            <span className="field-label">Photos of good pieces</span>
+            <DropZone accept="image/*" multiple hint="50+ in the same view and light" files={photos} onFiles={setPhotos} />
+          </div>
           <button type="button" className="btn btn-primary" disabled={busy || photos.length < 5} onClick={train}>
             {busy ? 'Training…' : `Train on ${photos.length} photo${photos.length === 1 ? '' : 's'}`}
           </button>
@@ -334,4 +320,3 @@ export function ModelCard({ styleId, canTrain }: { styleId: string; canTrain: bo
     </ChartCard>
   )
 }
-
