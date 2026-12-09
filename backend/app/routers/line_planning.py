@@ -68,6 +68,7 @@ async def create_line_plan(body: LinePlanRequest, store: StoreDep, user: Planner
             name=known.get(o.id, {}).get("name", o.id),
             smv=o.smv,
             sequence=known.get(o.id, {}).get("sequence", i),
+            machine=known.get(o.id, {}).get("machine"),
         )
         for i, o in enumerate(body.operations, start=1)
     ]
@@ -85,7 +86,7 @@ async def create_line_plan(body: LinePlanRequest, store: StoreDep, user: Planner
             "line_id": body.line_id,
             "date": factory_today(),
             "by": user.uid,
-            "operations": [{"id": o.id, "name": o.name, "smv": o.smv} for o in operations],
+            "operations": [{"id": o.id, "name": o.name, "smv": o.smv, "machine": o.machine} for o in operations],
             **_result_fields(result),
             "explanation": explanation,
             "model": model,

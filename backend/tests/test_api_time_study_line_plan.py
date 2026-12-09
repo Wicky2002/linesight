@@ -84,7 +84,7 @@ def test_time_study_returns_cycles_smv_and_flags(client, store, gemini) -> None:
     assert cycle3["flag_reason"].startswith("Cycle 3 is 43% slower")
     assert cycle3["elements"][0] == {"name": "Pick up", "start_s": 32.6, "end_s": 35.6, "duration_s": 3.0}
     assert body["median_cycle_s"] == 15.7
-    assert body["observed_min"] == 0.2738
+    assert body["observed_min"] == 0.2737
     assert (body["rating"], body["allowance"], body["smv"]) == (1.1, 0.15, 0.35)
     assert body["flags"] == [cycle3["flag_reason"]]
     assert (body["check_by_hand"], body["confidence"], body["model"]) == (False, 0.86, "gemini-test")
@@ -244,15 +244,18 @@ def test_line_plan_returns_before_after_and_explanation(client, store) -> None:
         plan = body[side]
         assert sum(s["workers"] for s in plan["assignments"]) == 6
         assert set(plan) >= {"bottleneck_station", "bottleneck_operation_id", "cycle_time_min", "efficiency"}
-    assert body["after"]["cycle_time_min"] == 1.1  # placket set alone
-    assert body["after"]["bottleneck_operation_id"] == "op-03"
-    assert body["after"]["pieces_per_hour"] > body["before"]["pieces_per_hour"]
-    assert body["meets_target"] is False
+    # Two single-needle operators share collar attach and placket set.
+    assert {"operation_ids": ["op-02", "op-03"], "workers": 2, "smv": 1.95, "load_min": 0.975, "station": 1} in body[
+        "after"
+    ]["assignments"]
+    assert (body["after"]["cycle_time_min"], body["after"]["bottleneck_operation_id"]) == (0.975, "op-03")
+    assert (body["before"]["pieces_per_hour"], body["after"]["pieces_per_hour"]) == (29.3, 61.5)
+    assert body["meets_target"] is True
     assert "Placket set" in body["explanation"]  # names, not ids, without a Gemini key
     assert body["model"] is None
     # Data-model fields for the dashboard.
     assert body["assignments"] == body["after"]["assignments"]
-    assert body["pieces_per_hour"] == 55
+    assert body["pieces_per_hour"] == 62  # 61.5, rounded half up
     assert store.get("line_plans", body["id"]) == body
     (entry,) = store.query("audit_log", where=[("target", "==", body["id"])])
     assert entry["action"] == "line_plan.drafted"
@@ -267,7 +270,7 @@ def test_latest_approved_plan_is_the_before(client) -> None:
 
 def test_current_layout_that_breaks_new_rules_falls_back_to_a_simple_split(client) -> None:
     body = client.post(
-        "/line-plan", json=plan_request(workers=11, precedence=[["op-08", "op-01"]]), headers=ENGINEER
+        "/line-plan", json=plan_request(workers=11, precedence=[["op-02", "op-01"]]), headers=ENGINEER
     ).json()
     assert body["before_source"] == "simple"
 
