@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
+import { VoiceReview } from '../components/VoiceReview'
 import { getStyleOperations, type Operation } from '../modules/linePlanning'
 import { runTimeStudy, updateTimeStudy, type TimeStudy } from '../modules/timeStudy'
 
@@ -23,6 +24,11 @@ export function TimeStudyPage() {
   const [busy, setBusy] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Voice changes arrive between renders: always build on the latest saved study.
+  const studyRef = useRef<TimeStudy | null>(null)
+  useEffect(() => {
+    studyRef.current = study
+  }, [study])
 
   useEffect(() => {
     let live = true
@@ -51,19 +57,23 @@ export function TimeStudyPage() {
     }
   }
 
-  async function update(changes: { excluded?: number[]; rating?: number; allowance?: number }) {
-    if (!study) return
+  async function update(changes: { excluded?: number[]; rating?: number; allowance?: number }): Promise<TimeStudy | null> {
+    const current = studyRef.current
+    if (!current) return null
     setUpdating(true)
     setError(null)
     try {
-      const r = await updateTimeStudy(study, {
-        excluded: changes.excluded ?? study.cycles.filter((c) => c.excluded).map((c) => c.index),
-        rating: changes.rating ?? study.rating,
-        allowance: changes.allowance ?? study.allowance,
+      const r = await updateTimeStudy(current, {
+        excluded: changes.excluded ?? current.cycles.filter((c) => c.excluded).map((c) => c.index),
+        rating: changes.rating ?? current.rating,
+        allowance: changes.allowance ?? current.allowance,
       })
+      studyRef.current = r.data
       setStudy(r.data)
+      return r.data
     } catch (err) {
       setError(errorMessage(err))
+      return null
     } finally {
       setUpdating(false)
     }
@@ -190,6 +200,7 @@ export function TimeStudyPage() {
                 </label>
                 {updating && <Spinner label="Recalculating" />}
               </div>
+              {source === 'api' && <VoiceReview study={study} apply={update} />}
               {study.notes && <p className="explain">{study.notes}</p>}
             </>
           )}
