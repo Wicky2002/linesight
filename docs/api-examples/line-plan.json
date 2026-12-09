@@ -238,7 +238,7 @@
     }
   ],
   "bottleneck_operation_id": "op-03",
-  "pieces_per_hour": 62,
+  "pieces_per_hour": 61,
   "explanation": "With the jobs simply split in order, Placket set would hold the line back at 2.05 minutes a piece, about 29 an hour. In the balanced plan Placket set is the slowest job, at 0.98 minutes a piece, so the line makes about 62 an hour with 6 people.",
   "model": null,
   "solver": "OR-Tools CP-SAT",

@@ -159,6 +159,31 @@ def test_oversized_video_is_413(client, gemini, monkeypatch) -> None:
     assert gemini.calls == []
 
 
+def test_oversized_upload_is_refused_before_it_is_read(client, gemini, monkeypatch) -> None:
+    monkeypatch.setattr(time_study_router, "MAX_VIDEO_BYTES", 10)
+    monkeypatch.setattr(time_study_router, "FORM_OVERHEAD_BYTES", 10)
+    r = client.post("/time-study", content=b"x" * 100, headers={**ENGINEER, "Content-Type": "multipart/form-data"})
+    assert r.status_code == 413
+    assert r.json()["detail"]["message"].startswith("The video is over")
+
+
+def test_undeleted_video_and_bad_cycles_go_to_a_person(client, gemini, monkeypatch) -> None:
+    import dataclasses
+
+    gemini.result[0] = dataclasses.replace(fake_timing(), video_deleted=False)
+    body = post_study(client).json()
+    assert (body["video_deleted"], body["check_by_hand"]) == (False, True)
+    assert "Gemini could not delete the video" in body["reasons"][0]
+
+    def bad(*args, **kwargs):
+        raise ValueError("Cycle durations must be greater than 0 seconds (cycles [2])")
+
+    gemini.result[0] = fake_timing()
+    monkeypatch.setattr(time_study_router, "compute_smv", bad)
+    body = post_study(client).json()  # saved for a person to check, not a 500
+    assert (body["smv"], body["check_by_hand"]) == (None, True)
+
+
 def test_only_engineers_run_a_time_study(anon, client, gemini) -> None:
     assert post_study(anon, headers={}).status_code == 401
     assert post_study(client, headers=INSPECTOR).status_code == 403
@@ -255,7 +280,7 @@ def test_line_plan_returns_before_after_and_explanation(client, store) -> None:
     assert body["model"] is None
     # Data-model fields for the dashboard.
     assert body["assignments"] == body["after"]["assignments"]
-    assert body["pieces_per_hour"] == 62  # 61.5, rounded half up
+    assert body["pieces_per_hour"] == 61  # whole pieces: 61.5 an hour
     assert store.get("line_plans", body["id"]) == body
     (entry,) = store.query("audit_log", where=[("target", "==", body["id"])])
     assert entry["action"] == "line_plan.drafted"
@@ -282,6 +307,7 @@ def test_current_layout_that_breaks_new_rules_falls_back_to_a_simple_split(clien
         ({"line_id": "L9"}, 404, "Line L9 not found"),
         ({"precedence": [["op-01", "op-99"]]}, 422, "unknown operations"),
         ({"operations": SEED_OPS + [SEED_OPS[0]]}, 422, "unique"),
+        ({"operations": SEED_OPS + [{"id": "op-99", "smv": 0.5}]}, 422, "has no operation ['op-99']"),
         ({"operations": []}, 422, None),
         ({"workers": 0}, 422, None),
         ({"operations": [{"id": "op-01", "smv": 0}]}, 422, None),
@@ -311,6 +337,15 @@ def test_managers_approve_or_reject_a_draft(client, store) -> None:
     again = client.post("/line-plan", json=plan_request(), headers=ENGINEER).json()
     assert again["before_source"] == "given"
     assert again["moved_operation_ids"] == []
+    # The seed's approved L1 plan was replaced; only one approved plan per line and style.
+    assert store.get("line_plans", "lp-seed-L1")["status"] == "replaced"
+    approved = store.query("line_plans", where=[("line_id", "==", "L1"), ("status", "==", "approved")])
+    assert [p["id"] for p in approved] == [plan["id"]]
+    # Approving an older draft later makes it the current layout, whatever its created_at.
+    client.post(f"/line-plan/{again['id']}/decision", json={"decision": "reject"})
+    older = client.post("/line-plan", json=plan_request(workers=11), headers=ENGINEER).json()
+    client.post(f"/line-plan/{older['id']}/decision", json={"decision": "approve"})
+    assert client.post("/line-plan", json=plan_request(workers=11), headers=ENGINEER).json()["before_source"] == "given"
 
 
 def test_line_plan_roles(anon, client) -> None:

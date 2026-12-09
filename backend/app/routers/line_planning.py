@@ -5,7 +5,8 @@ POST /line-plan                  engineers, managers: {style_id, line_id, worker
                                  -> OR-Tools plan, before vs after, bottleneck, efficiency and a
                                  plain-language explanation (#3), saved as a draft (line_plans).
 GET  /line-plan/{id}             anyone with a role
-POST /line-plan/{id}/decision    managers: {"decision": "approve" | "reject", "note": "..."}
+POST /line-plan/{id}/decision    managers: {"decision": "approve" | "reject", "note": "..."}; approving
+                                 marks the line's previously approved plan for the style "replaced"
 
 "Before" is the line's latest approved plan for the style when it still fits the request (same
 operations, same head count); otherwise a simple split of the operations in order.
@@ -62,15 +63,18 @@ async def create_line_plan(body: LinePlanRequest, store: StoreDep, user: Planner
         raise HTTPException(404, detail={"message": f"Line {body.line_id} not found"})
 
     known = {o["id"]: o for o in store.query("operations", where=[("style_id", "==", body.style_id)])}
+    unknown = [o.id for o in body.operations if o.id not in known]
+    if unknown:
+        raise HTTPException(422, detail={"message": f"Style {body.style_id} has no operation {unknown}"})
     operations = [
         Operation(
             id=o.id,
-            name=known.get(o.id, {}).get("name", o.id),
-            smv=o.smv,
-            sequence=known.get(o.id, {}).get("sequence", i),
-            machine=known.get(o.id, {}).get("machine"),
+            name=known[o.id]["name"],
+            smv=o.smv,  # as sent: the planner may be trying a new SMV
+            sequence=known[o.id].get("sequence", 0),
+            machine=known[o.id].get("machine"),
         )
-        for i, o in enumerate(body.operations, start=1)
+        for o in body.operations
     ]
     current = _current_layout(store, body, {o.id for o in operations})
     try:
@@ -87,7 +91,7 @@ async def create_line_plan(body: LinePlanRequest, store: StoreDep, user: Planner
             "date": factory_today(),
             "by": user.uid,
             "operations": [{"id": o.id, "name": o.name, "smv": o.smv, "machine": o.machine} for o in operations],
-            **_result_fields(result),
+            **_result_fields(result, operations),
             "explanation": explanation,
             "model": model,
             "solver": SOLVER,
@@ -124,6 +128,10 @@ def decide_line_plan(plan_id: str, body: Decision, store: StoreDep, user: Manage
     if plan.get("status") != "draft":
         raise HTTPException(409, detail={"message": f"This plan was already {plan.get('status')}"})
     status = "approved" if body.decision == "approve" else "rejected"
+    if status == "approved":
+        # One approved plan per line and style: it is the layout the next plan starts from.
+        for old in _approved(store, plan["line_id"], plan["style_id"]):
+            store.set("line_plans", old["id"], {"status": "replaced", "replaced_by": plan_id}, merge=True)
     doc = store.set(
         "line_plans",
         plan_id,
@@ -162,16 +170,21 @@ def _balance(body: LinePlanRequest, operations: list[Operation], current: list[d
 
 def _current_layout(store: Store, body: LinePlanRequest, op_ids: set[str]) -> list[dict] | None:
     """The line's latest approved plan for this style, if it still describes the same line."""
-    plans = store.query(
-        "line_plans",
-        where=[("line_id", "==", body.line_id), ("style_id", "==", body.style_id), ("status", "==", "approved")],
-    )
+    plans = _approved(store, body.line_id, body.style_id)
     if not plans:
         return None
-    stations = max(plans, key=lambda p: p.get("created_at", "")).get("assignments") or []
+    latest = max(plans, key=lambda p: p.get("decided_at") or p.get("created_at", ""))
+    stations = latest.get("assignments") or []
     placed = sorted(o for s in stations for o in s.get("operation_ids", []))
     same_line = placed == sorted(op_ids) and sum(s.get("workers", 1) for s in stations) == body.workers
     return stations if same_line else None
+
+
+def _approved(store: Store, line_id: str, style_id: str) -> list[Doc]:
+    return store.query(
+        "line_plans",
+        where=[("line_id", "==", line_id), ("style_id", "==", style_id), ("status", "==", "approved")],
+    )
 
 
 def _plan(plan: Plan) -> dict:
@@ -194,8 +207,10 @@ def _plan(plan: Plan) -> dict:
     }
 
 
-def _result_fields(result: BalanceResult) -> dict:
+def _result_fields(result: BalanceResult, operations: list[Operation]) -> dict:
     after = _plan(result.after)
+    smv = {op.id: op.smv for op in operations}
+    cycle = max(sum(smv[o] for o in s.operation_ids) / s.workers for s in result.after.assignments)
     return {
         "workers": result.workers,
         "total_smv": result.total_smv,
@@ -209,7 +224,8 @@ def _result_fields(result: BalanceResult) -> dict:
         # Top-level copies of the new plan, as docs/data-model.md (line_plans) lists them.
         "assignments": after["assignments"],
         "bottleneck_operation_id": after["bottleneck_operation_id"],
-        "pieces_per_hour": math.floor(after["pieces_per_hour"] + 0.5),  # an int, rounded half up
+        # Whole pieces the line finishes in an hour (59.6 is 59), so it agrees with meets_target.
+        "pieces_per_hour": math.floor(60 / cycle + 1e-9),
     }
 
 

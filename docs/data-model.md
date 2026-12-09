@@ -58,7 +58,7 @@ Yesterday in the seed: Line 1 has 36 inspections with 3 fails, so its defect rat
 | sequence | int | order on the line |
 | name | string | `Collar attach` |
 | machine | string | `single needle`, `overlock`, `flatlock` |
-| smv | number | standard minute value (updated from time studies) |
+| smv | number | standard minute value. A time study does not overwrite it: the engineer reviews the study's SMV and uses it in line planning |
 
 ### time_studies (#1, #2, #4)
 Written by `POST /time-study`, updated by `PATCH /time-study/{id}`. The video itself is never stored.
@@ -103,11 +103,12 @@ The latest approved plan for a line and style is the "before" of the next plan, 
 | meets_target | bool \| null | |
 | assignments | array | the new plan: `{station, operation_ids[], workers, smv, load_min}`. Several workers share jobs on one machine type only |
 | bottleneck_operation_id | string | the new plan's |
-| pieces_per_hour | int | the new plan's, rounded half up |
+| pieces_per_hour | int | whole pieces the new plan makes an hour (59.6 → 59) |
 | explanation | string | Gemini's plain-language reason (a template when Gemini is unavailable) |
 | model, solver, optimal | | `model` is null when the template wrote the explanation |
-| status | string | `draft` → `approved` · `rejected` |
+| status | string | `draft` → `approved` · `rejected`; an approved plan becomes `replaced` when a newer one for the same line and style is approved |
 | decided_by, decided_at, note | string | |
+| replaced_by | string | → line_plans |
 
 ### inspections (#6)
 Written by `POST /quality/check`. The seed writes yesterday's.

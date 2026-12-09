@@ -18,7 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
-os.environ.update(DB_BACKEND="memory", AUTH_MODE="dev", GEMINI_API_KEY="")
+# Fixed settings, whatever the local .env says, so every machine writes the same files.
+os.environ.update(DB_BACKEND="memory", AUTH_MODE="dev", GEMINI_API_KEY="", MIN_CONFIDENCE="0.6", TIME_STUDY_FPS="2")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
