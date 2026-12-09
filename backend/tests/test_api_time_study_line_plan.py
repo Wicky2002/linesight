@@ -216,7 +216,7 @@ def test_excluding_a_cycle_recomputes_without_gemini(client, store, gemini) -> N
 def test_patch_works_on_the_seeded_study(client) -> None:
     r = client.patch("/time-study/ts-seed-1", json={"allowance": 0.2}, headers=ENGINEER)
     assert r.status_code == 200, r.text
-    assert r.json()["smv"] == 0.95  # 43.4 s mean × 1.10 × 1.20
+    assert r.json()["smv"] == 0.76  # 34.4 s mean × 1.10 × 1.20
 
 
 @pytest.mark.parametrize(

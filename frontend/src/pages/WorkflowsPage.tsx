@@ -13,8 +13,10 @@ import {
   runWorkflow,
   setWorkflowStatus,
   summaryLines,
+  replayWorkflow,
   testWorkflow,
   type DryRun,
+  type Replay,
   type Workflow,
   type WorkflowRun,
 } from '../modules/workflows'
@@ -30,6 +32,7 @@ export function WorkflowsPage() {
   const [source, setSource] = useState<Source | null>(null)
   const [rejected, setRejected] = useState<WorkflowRejected | null>(null)
   const [dryRun, setDryRun] = useState<DryRun | null>(null)
+  const [replay, setReplay] = useState<Replay | null>(null)
   const [run, setRun] = useState<WorkflowRun | null>(null)
   const [runs, setRuns] = useState<WorkflowRun[]>([])
   const [busy, setBusy] = useState<string | null>(null)
@@ -73,6 +76,7 @@ export function WorkflowsPage() {
     setSelected(wf)
     setSource(src)
     setDryRun(null)
+    setReplay(null)
     setRun(null)
     setRejected(null)
   }
@@ -100,6 +104,12 @@ export function WorkflowsPage() {
     if (!selected) return
     const r = await act('test', () => testWorkflow(selected.id))
     if (r) setDryRun(r.data)
+  }
+
+  async function runReplay() {
+    if (!selected) return
+    const r = await act('replay', () => replayWorkflow(selected.id, 30))
+    if (r) setReplay(r)
   }
 
   async function toggle() {
@@ -200,6 +210,9 @@ export function WorkflowsPage() {
                 <button className="btn" onClick={() => void test()} disabled={busy !== null}>
                   {busy === 'test' ? 'Testing…' : "Test on yesterday's data"}
                 </button>
+                <button className="btn" onClick={() => void runReplay()} disabled={busy !== null} title="Dry run on each of the last 30 days">
+                  {busy === 'replay' ? 'Replaying…' : 'Replay last 30 days'}
+                </button>
                 <button className={`btn ${selected.status === 'active' ? 'btn-danger' : 'btn-success'}`} onClick={() => void toggle()} disabled={busy !== null}>
                   {selected.status === 'active' ? 'Pause' : 'Turn on'}
                 </button>
@@ -238,6 +251,8 @@ export function WorkflowsPage() {
             <ReportTable report={dryRun.report} />
           </Card>
         )}
+
+        {replay && <ReplayCard replay={replay} />}
 
         {run && (
           <Card title="Run result" aside={<RunStatus status={run.status} />}>
@@ -332,6 +347,41 @@ export function WorkflowsPage() {
         )}
       </Card>
     </>
+  )
+}
+
+function ReplayCard({ replay }: { replay: Replay }) {
+  const max = Math.max(1, ...replay.by_day.map((d) => d.fired))
+  const busyDays = replay.by_day.filter((d) => d.fired > 0)
+  return (
+    <Card title={`Replay: last ${replay.days} days`} aside={<span className="muted small">{replay.from} → {replay.to}</span>}>
+      <p className="explain" style={{ marginTop: 0 }}>
+        {replay.summary} Nothing was sent.
+      </p>
+      <div className="replay-strip" aria-label="Times fired per day">
+        {replay.by_day.map((d) => (
+          <div
+            key={d.date}
+            className={`replay-day${d.had_data ? '' : ' replay-empty'}`}
+            title={`${d.date}: ${d.had_data ? `fired ${d.fired}` : 'no data'}`}
+            style={{ height: `${d.fired ? 12 + (d.fired / max) * 48 : 4}px` }}
+          />
+        ))}
+      </div>
+      {busyDays.length > 0 && (
+        <ul className="steps" style={{ marginTop: '0.75rem' }}>
+          {busyDays.slice(-8).reverse().map((d) => (
+            <li key={d.date}>
+              <span className="step-kind">
+                {d.date} · {d.fired}×
+              </span>
+              <span>{d.items[0]?.reason}</span>
+              {d.items.length > 1 && <span className="small muted">and {d.items.length - 1} more</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
 

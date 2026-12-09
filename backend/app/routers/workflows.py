@@ -4,6 +4,7 @@ POST /workflows/draft          plain-language request -> saved draft + readable 
 GET  /workflows                list workflows, newest first
 GET  /workflows/{id}           one workflow
 POST /workflows/{id}/test      dry run on a stored day (default: yesterday): what would have fired
+POST /workflows/{id}/replay    dry run on each of the last N days (default 30): how often it would fire
 POST /workflows/{id}/activate  start listening for its trigger      /pause  stop
 POST /workflows/{id}/run       run it for real now on a day (default: yesterday), via the agent
 GET  /workflows/{id}/runs      its runs, newest first
@@ -42,6 +43,11 @@ class DraftRequest(BaseModel):
 
 class DayRequest(BaseModel):
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Day to use; default yesterday")
+
+
+class ReplayRequest(BaseModel):
+    days: int = Field(30, ge=1, le=dry_run.MAX_REPLAY_DAYS)
+    end: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Last day; default yesterday")
 
 
 class RunRequest(DayRequest):
@@ -162,6 +168,23 @@ def _load(store: Store, workflow_id: str) -> tuple[dict, Workflow]:
 @router.get("/{workflow_id}")
 def get_workflow(workflow_id: str, store: StoreDep, user: Readers) -> dict:
     return _load(store, workflow_id)[0]
+
+
+@router.post("/{workflow_id}/replay")
+def replay_workflow(workflow_id: str, store: StoreDep, user: Managers, body: ReplayRequest | None = None) -> dict:
+    """Test a rule on history before switching it on. Reads only; nothing is sent or changed."""
+    _, wf = _load(store, workflow_id)
+    body = body or ReplayRequest()
+    result = dry_run.replay(wf, store, body.days, body.end)
+    audit.record(
+        store,
+        actor="agent:dry_run",
+        action="workflow.replayed",
+        target=workflow_id,
+        details={"days": body.days, "from": result["from"], "to": result["to"], "fired": result["fired_total"]},
+        by=user.uid,
+    )
+    return result
 
 
 @router.post("/{workflow_id}/test")

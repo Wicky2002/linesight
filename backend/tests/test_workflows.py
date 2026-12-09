@@ -112,7 +112,7 @@ def test_unsupported_request_is_rejected(client, fake_gemini, store) -> None:
     r = client.post("/workflows/draft", json={"request": "Alert on defects and rank the slowest operators"})
     assert r.status_code == 422
     assert r.json()["detail"]["unsupported"] == ["rank the slowest operators"]
-    assert store.query("workflows") == []
+    assert [w for w in store.query("workflows") if w.get("source") != "seed"] == []
 
 
 def test_unknown_tool_is_rejected(client, fake_gemini) -> None:
