@@ -65,8 +65,11 @@ class Store(Protocol):
     def get(self, collection: str, doc_id: str) -> Doc | None: ...
     def set(self, collection: str, doc_id: str, data: Doc, merge: bool = False) -> Doc: ...
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc: ...
-    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
-        """Atomically merge `data` only if doc[field] == expected. Returns the doc, or None if it did not match."""
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
+        """Merge `data` only if every field in `expect` still has that value (missing = None).
+
+        Atomic: of two callers expecting the same values, one wins and the other gets None.
+        Use it to claim work (a message to send, a scheduled run) when several may try."""
         ...
 
     def query(
@@ -119,11 +122,11 @@ class MemoryStore:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
 
-    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
         _check(collection)
         with self._lock:
             doc = self._data[collection].get(doc_id)
-            if doc is None or doc.get(field) != expected:
+            if doc is None or any(doc.get(k) != v for k, v in expect.items()):
                 return None
             doc.update(copy.deepcopy(data))
             return copy.deepcopy(doc)
@@ -187,22 +190,22 @@ class FirestoreStore:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
 
-    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
-        from google.cloud.firestore_v1 import transactional
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
+        from google.cloud import firestore
 
         _check(collection)
         ref = self._db.collection(collection).document(doc_id)
 
-        @transactional
-        def claim(txn) -> Doc | None:
-            snap = ref.get(transaction=txn)
+        @firestore.transactional
+        def attempt(transaction) -> Doc | None:
+            snap = ref.get(transaction=transaction)
             doc = snap.to_dict() if snap.exists else None
-            if doc is None or doc.get(field) != expected:
+            if doc is None or any(doc.get(k) != v for k, v in expect.items()):
                 return None
-            txn.set(ref, data, merge=True)
+            transaction.update(ref, data)
             return {**doc, **data}
 
-        return claim(self._db.transaction())
+        return attempt(self._db.transaction())
 
     def query(
         self,
