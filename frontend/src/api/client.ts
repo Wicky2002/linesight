@@ -51,7 +51,9 @@ export function detailMessage(detail: unknown): string | null {
   return JSON.stringify(detail)
 }
 
-const BASE = '/api'
+// /api: Vite's proxy locally, a Firebase Hosting rewrite to Cloud Run in production.
+// VITE_API_BASE = the Cloud Run URL to skip Hosting (no 60 s limit, for long time-study videos).
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || '/api'
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)

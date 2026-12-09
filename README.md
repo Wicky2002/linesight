@@ -79,6 +79,8 @@ cp frontend/.env.example frontend/.env  # Firebase web config (optional for hell
 make setup && make smoke && make dev
 ```
 
+**Deploying** (Cloud Run + Firebase Hosting + Cloud Scheduler): see [docs/deploy.md](docs/deploy.md).
+
 Open http://localhost:5173. The page calls `GET /health` on the backend through the Vite proxy (`/api/*` → `:8000`). API docs: http://localhost:8000/docs.
 
 ### Measurement quick check

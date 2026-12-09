@@ -39,3 +39,17 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  container:
+    # The Cloud Run image builds and answers /health (and /api/health, as Firebase Hosting sends it).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t linesight-api backend
+      - run: |
+          docker run -d --name api -p 8080:8080 -e DB_BACKEND=memory -e GEMINI_API_KEY= linesight-api
+          for i in $(seq 1 30); do curl -fsS localhost:8080/health && break; sleep 1; done
+          curl -fsS localhost:8080/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/styles)" = 401
+      - if: failure()
+        run: docker logs api
