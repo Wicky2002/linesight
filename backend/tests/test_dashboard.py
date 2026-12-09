@@ -50,3 +50,20 @@ def test_any_role_can_read_it_but_not_anonymous(client, anon) -> None:
 def test_without_counts_output_comes_from_the_plan(client) -> None:
     l1 = client.get("/dashboard/summary?date=2020-01-06").json()["lines"][0]
     assert l1["output_source"] == "plan" and l1["pieces_per_hour"] == 54 and l1["pieces_today"] is None
+
+
+def test_trends_for_charts(client) -> None:
+    r = client.get("/dashboard/trends", params={"days": 14, "end": factory_yesterday()})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["series"]) == 14 and body["series"][-1]["date"] == factory_yesterday()
+    assert body["lines"] == ["L1", "L2"] and body["target_per_hour"]["L1"] == 60
+    last = body["series"][-1]["lines"]["L1"]
+    assert last["pieces"] == 397 and last["inspections"] == 36
+    cur, prev = body["totals"]["current"], body["totals"]["previous"]
+    assert cur["pieces"] > 0 and prev["pieces"] > 0
+    assert cur["pieces"] == sum(ln["pieces"] for ln in body["totals"]["by_line"].values())
+    assert prev["pieces"] == sum(ln["pieces"] for ln in body["totals"]["previous_by_line"].values())
+    assert body["defects_by_type"][0]["count"] >= body["defects_by_type"][-1]["count"]
+    assert any(f["name"] == "Collar attach" for f in body["failures_by_operation"])
+    assert client.get("/dashboard/trends", params={"days": 365}).status_code == 422
