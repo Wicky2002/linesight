@@ -1,0 +1,94 @@
+{
+  "id": "ms_demo_001",
+  "batch_id": "B-102",
+  "style_id": "ST-1042",
+  "line_id": "L1",
+  "size": "L",
+  "result": "fail",
+  "measurements": [
+    {
+      "point": "chest_width",
+      "value_cm": 58.6,
+      "spec_cm": 57.0,
+      "tolerance_cm": 1.0,
+      "diff_cm": 1.6,
+      "result": "fail",
+      "confidence": 0.9,
+      "points": [
+        [
+          330,
+          180
+        ],
+        [
+          330,
+          820
+        ]
+      ]
+    },
+    {
+      "point": "body_length",
+      "value_cm": 74.4,
+      "spec_cm": 74.0,
+      "tolerance_cm": 1.0,
+      "diff_cm": 0.4,
+      "result": "pass",
+      "confidence": 0.9,
+      "points": [
+        [
+          120,
+          500
+        ],
+        [
+          930,
+          500
+        ]
+      ]
+    },
+    {
+      "point": "sleeve_length",
+      "value_cm": 22.7,
+      "spec_cm": 23.0,
+      "tolerance_cm": 1.0,
+      "diff_cm": -0.3,
+      "result": "pass",
+      "confidence": 0.78,
+      "points": [
+        [
+          250,
+          90
+        ],
+        [
+          420,
+          20
+        ]
+      ]
+    },
+    {
+      "point": "hem_width",
+      "value_cm": 55.3,
+      "spec_cm": 55.0,
+      "tolerance_cm": 1.0,
+      "diff_cm": 0.3,
+      "result": "pass",
+      "confidence": 0.9,
+      "points": [
+        [
+          900,
+          200
+        ],
+        [
+          900,
+          800
+        ]
+      ]
+    }
+  ],
+  "markers_found": 4,
+  "scale_px_per_cm": 11.8,
+  "check_by_hand": false,
+  "reasons": [],
+  "defects": [],
+  "annotated_image": null,
+  "notes": "Chest width is 1.6 cm over the size chart (tolerance \u00b11.0 cm).",
+  "created_at": "2026-12-08T09:30:00+00:00"
+}
