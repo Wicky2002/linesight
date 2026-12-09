@@ -45,7 +45,8 @@ def verify_token(token: str) -> dict:
     """Verify a Firebase ID token and return its claims. Tests replace this function."""
     from firebase_admin import auth
 
-    return auth.verify_id_token(token, app=firebase_app())
+    # Allow a little clock drift: a PC a few seconds behind Google rejects fresh tokens as "used too early".
+    return auth.verify_id_token(token, app=firebase_app(), clock_skew_seconds=30)
 
 
 def _unauthorized(message: str) -> HTTPException:
@@ -77,7 +78,7 @@ def current_user(
     try:
         claims = verify_token(token)
     except Exception as exc:  # expired, revoked, wrong project, malformed...
-        log.info("token rejected: %s", exc)
+        log.warning("token rejected: %s", exc)
         raise _unauthorized("Your sign-in has expired or is not valid. Sign in again.") from exc
     return User(
         uid=claims.get("uid") or claims.get("user_id") or claims["sub"],
