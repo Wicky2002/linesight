@@ -20,6 +20,8 @@ if settings.auth_mode == "dev":
         "AUTH_MODE=dev: X-Dev-User headers are accepted without a token. Never use this outside your own machine."
     )
 
+app.middleware("http")(time_study.reject_oversized_uploads)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

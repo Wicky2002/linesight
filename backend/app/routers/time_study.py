@@ -18,7 +18,8 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -29,9 +30,13 @@ from app.routers import StoreDep
 from app.time_study.gemini import MAX_FPS, MIN_FPS, TimeStudyError, VideoTiming, analyze_video
 from app.time_study.smv import DEFAULT_ALLOWANCE, DEFAULT_RATING, NoAcceptedCyclesError, compute_smv
 
+# Room for the form fields around the video in a multipart body.
+FORM_OVERHEAD_BYTES = 1024 * 1024
+
 router = APIRouter(prefix="/time-study", tags=["time study"])
 
 MAX_VIDEO_BYTES = 500 * 1024 * 1024  # a 2-minute 4K phone clip is ~400 MB
+TOO_BIG = "The video is over 500 MB. Film 1-2 minutes."
 CHUNK = 1024 * 1024
 VIDEO_SUFFIXES = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm", "video/x-m4v": ".m4v"}
 # Plausible bounds; outside them the number is a typo, not a judgement.
@@ -135,6 +140,20 @@ def update_time_study(study_id: str, body: TimeStudyUpdate, store: StoreDep, use
     return doc
 
 
+async def reject_oversized_uploads(request: Request, call_next):
+    """HTTP middleware: refuse a too-big video from its Content-Length, before the body is read.
+
+    The multipart body is parsed (and spooled to disk) before the route runs, so the size
+    check in _save_upload alone would only fire after the whole upload had been written.
+    Uploads without a Content-Length still hit that check.
+    """
+    if request.method == "POST" and request.url.path.rstrip("/") == router.prefix:
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_VIDEO_BYTES + FORM_OVERHEAD_BYTES:
+            return JSONResponse({"detail": {"message": TOO_BIG}}, status_code=413)
+    return await call_next(request)
+
+
 async def _save_upload(video: UploadFile) -> Path:
     """Stream the upload to a temp file (videos are too big to hold in memory). Caller deletes it."""
     mime = (video.content_type or "").lower()
@@ -148,7 +167,7 @@ async def _save_upload(video: UploadFile) -> Path:
             while chunk := await video.read(CHUNK):
                 size += len(chunk)
                 if size > MAX_VIDEO_BYTES:
-                    raise HTTPException(413, detail={"message": "The video is over 500 MB. Film 1-2 minutes."})
+                    raise HTTPException(413, detail={"message": TOO_BIG})
                 out.write(chunk)
         if size == 0:
             raise HTTPException(400, detail={"message": "The video is empty"})
@@ -179,8 +198,11 @@ def _from_timing(timing: VideoTiming) -> Doc:
         ],
         "confidence": round(timing.confidence, 3),
         "notes": timing.notes,
-        "ai_check_by_hand": timing.check_by_hand,
-        "ai_reasons": list(timing.reasons),
+        "ai_check_by_hand": timing.check_by_hand or not timing.video_deleted,
+        "ai_reasons": [
+            *timing.reasons,
+            *([] if timing.video_deleted else ["Gemini could not delete the video; it deletes uploads after 48 hours"]),
+        ],
         "model": timing.model,
         "elapsed_s": round(timing.elapsed_s, 1),
         "video_deleted": timing.video_deleted,
@@ -195,7 +217,7 @@ def _apply_smv(doc: Doc, *, excluded: list[int], rating: float, allowance: float
     reasons = list(doc.get("ai_reasons", []))
     try:
         result = compute_smv(durations, rating=rating, allowance=allowance, exclude=excluded)
-    except NoAcceptedCyclesError:
+    except (NoAcceptedCyclesError, ValueError):  # nothing left to time, or a cycle Gemini got wrong
         result = None
     flags = {f.index: f for f in result.flags} if result else {}
     for cycle in doc["cycles"]:
