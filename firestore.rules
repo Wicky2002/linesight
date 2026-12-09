@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// LineSight Firestore rules.
+// All writes go through the FastAPI backend (Firebase Admin SDK bypasses these rules),
+// so the web app can only read. Roles come from the `role` custom claim set by the
+// backend (issue #12): manager, supervisor, quality_inspector, merchandiser, maintenance.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isManager() {
+      return signedIn() && role() == 'manager';
+    }
+
+    // People can read their own profile; managers can read everyone's.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isManager());
+      allow write: if false;
+    }
+
+    // The audit log is for managers only.
+    match /audit_log/{id} {
+      allow read: if isManager();
+      allow write: if false;
+    }
+
+    // Workflows and approvals: managers, plus supervisors who receive approval requests.
+    match /workflows/{id} {
+      allow read: if isManager() || (signedIn() && role() == 'supervisor');
+      allow write: if false;
+    }
+    match /workflow_runs/{id} {
+      allow read: if isManager() || (signedIn() && role() == 'supervisor');
+      allow write: if false;
+    }
+    match /approvals/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Shop-floor data: any signed-in user with a role can read.
+    match /{collection}/{id} {
+      allow read: if signedIn() && role() != null
+        && collection in ['lines', 'styles', 'operations', 'time_studies', 'line_plans', 'inspections', 'batches'];
+      allow write: if false;
+    }
+  }
+}
