@@ -37,6 +37,7 @@ COLLECTIONS = (
     "workflows",
     "workflow_runs",
     "approvals",
+    "messages",
     "audit_log",
 )
 
@@ -64,6 +65,10 @@ class Store(Protocol):
     def get(self, collection: str, doc_id: str) -> Doc | None: ...
     def set(self, collection: str, doc_id: str, data: Doc, merge: bool = False) -> Doc: ...
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc: ...
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        """Atomically merge `data` only if doc[field] == expected. Returns the doc, or None if it did not match."""
+        ...
+
     def query(
         self,
         collection: str,
@@ -114,6 +119,15 @@ class MemoryStore:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
 
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        _check(collection)
+        with self._lock:
+            doc = self._data[collection].get(doc_id)
+            if doc is None or doc.get(field) != expected:
+                return None
+            doc.update(copy.deepcopy(data))
+            return copy.deepcopy(doc)
+
     def query(
         self,
         collection: str,
@@ -136,16 +150,25 @@ class MemoryStore:
         return docs[:limit] if limit else docs
 
 
+def firebase_app(project_id: str | None = None):
+    """The default firebase-admin app (Firestore + Auth), created once."""
+    import firebase_admin
+    from firebase_admin import credentials
+
+    if not firebase_admin._apps:
+        project_id = project_id or settings.firebase_project_id
+        options = {"projectId": project_id} if project_id else None
+        firebase_admin.initialize_app(credentials.ApplicationDefault(), options)
+    return firebase_admin.get_app()
+
+
 class FirestoreStore:
     """Firestore via firebase-admin. Credentials come from GOOGLE_APPLICATION_CREDENTIALS."""
 
     def __init__(self, project_id: str | None) -> None:
-        import firebase_admin
-        from firebase_admin import credentials, firestore
+        from firebase_admin import firestore
 
-        if not firebase_admin._apps:
-            options = {"projectId": project_id} if project_id else None
-            firebase_admin.initialize_app(credentials.ApplicationDefault(), options)
+        firebase_app(project_id)
         self._db = firestore.client()
 
     def get(self, collection: str, doc_id: str) -> Doc | None:
@@ -163,6 +186,23 @@ class FirestoreStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def update_if(self, collection: str, doc_id: str, field: str, expected: Any, data: Doc) -> Doc | None:
+        from google.cloud.firestore_v1 import transactional
+
+        _check(collection)
+        ref = self._db.collection(collection).document(doc_id)
+
+        @transactional
+        def claim(txn) -> Doc | None:
+            snap = ref.get(transaction=txn)
+            doc = snap.to_dict() if snap.exists else None
+            if doc is None or doc.get(field) != expected:
+                return None
+            txn.set(ref, data, merge=True)
+            return {**doc, **data}
+
+        return claim(self._db.transaction())
 
     def query(
         self,

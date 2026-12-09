@@ -18,6 +18,12 @@ class GeminiError(RuntimeError):
 
 @lru_cache(maxsize=1)
 def _client():
+    """Shared client for synchronous calls."""
+    return new_client()
+
+
+def new_client():
+    """A fresh client. Use one per ADK run: its async connections belong to that run's event loop."""
     if not settings.gemini_api_key:
         raise GeminiError("GEMINI_API_KEY is not set. Copy .env.example to .env and add your key.")
     from google import genai
@@ -41,19 +47,24 @@ def _client():
     return genai.Client(api_key=settings.gemini_api_key, http_options=http_options)
 
 
-def image_part(data: bytes, mime_type: str):
+def image_part(data: bytes, mime_type: str, high_res: bool = False):
     from google.genai import types
 
-    return types.Part.from_bytes(data=data, mime_type=mime_type)
+    part = types.Part.from_bytes(data=data, mime_type=mime_type)
+    if high_res:  # more image tokens, so fine detail like single stitches survives
+        part.media_resolution = types.PartMediaResolution(level="MEDIA_RESOLUTION_HIGH")
+    return part
 
 
-def generate_json(contents: list[Any], schema: dict[str, Any], system: str | None = None) -> dict[str, Any]:
+def generate_json(
+    contents: list[Any], schema: dict[str, Any], system: str | None = None, model: str | None = None
+) -> dict[str, Any]:
     """Call Gemini with a JSON schema and return the parsed object."""
     from google.genai import types
 
     try:
         response = _client().models.generate_content(
-            model=settings.gemini_model,
+            model=model or settings.gemini_model,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system,

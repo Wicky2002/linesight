@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-Role = Literal["manager", "supervisor", "quality_inspector", "merchandiser", "maintenance"]
+Role = Literal["manager", "supervisor", "inspector", "engineer", "merchandiser", "maintenance"]
 EventName = Literal["inspection.completed", "batch.measured"]
 Metric = Literal["defect_rate", "batch_pass_rate", "batch_status"]
 Comparator = Literal[">", ">=", "<", "<=", "==", "!="]
