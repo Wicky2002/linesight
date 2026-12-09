@@ -19,6 +19,8 @@ def _csv(name: str, default: str) -> list[str]:
 class Settings:
     gemini_api_key: str | None = field(default_factory=lambda: os.getenv("GEMINI_API_KEY"))
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+    # Model for the photo quality check; empty = GEMINI_MODEL. Fine stitch faults need a stronger vision model.
+    quality_model: str = field(default_factory=lambda: os.getenv("QUALITY_MODEL", ""))
     # Talk to Gemini over IPv4 only (fixes multi-minute hangs on networks with broken IPv6).
     gemini_force_ipv4: bool = field(default_factory=lambda: os.getenv("GEMINI_FORCE_IPV4", "1") == "1")
     # Same fix for every other connection (Firebase Auth, Firestore, Google sign-in): see app/net.py.

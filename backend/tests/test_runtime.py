@@ -220,7 +220,7 @@ def test_active_workflow_runs_when_an_inspection_is_saved(client, store, monkeyp
         ],
     }
     monkeypatch.setattr(gemini, "generate_json", lambda *a, **k: answer)
-    monkeypatch.setattr(gemini, "image_part", lambda data, mime: "img")
+    monkeypatch.setattr(gemini, "image_part", lambda data, mime, **k: "img")
     from tests.test_quality import _png
 
     r = client.post(
