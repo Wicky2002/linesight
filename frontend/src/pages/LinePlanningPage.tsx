@@ -3,8 +3,7 @@ import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, HBars, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
 import { pct } from '../components/helpers'
 import { decidePlan, getStyleOperations, planLine, type LinePlan, type Operation, type PlanSide } from '../modules/linePlanning'
-
-const LINES = ['L1', 'L2']
+import { LineSelect, StyleSelect } from '../components/pickers'
 
 export function LinePlanningPage() {
   const [styleId, setStyleId] = useState('ST-1042')
@@ -60,15 +59,11 @@ export function LinePlanningPage() {
         <div className="form-row" style={{ marginBottom: '0.75rem' }}>
           <label>
             <span className="field-label">Style</span>
-            <input value={styleId} onChange={(e) => setStyleId(e.target.value)} />
+            <StyleSelect value={styleId} onChange={setStyleId} />
           </label>
           <label>
             <span className="field-label">Line</span>
-            <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
-              {LINES.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
+            <LineSelect value={lineId} onChange={setLineId} />
           </label>
           <label>
             <span className="field-label">Workers</span>
@@ -136,12 +131,7 @@ export function LinePlanningPage() {
               value={`${plan.after.cycle_time_min.toFixed(2)} min`}
               hint={names[plan.after.bottleneck_operation_id] ?? plan.after.bottleneck_operation_id}
             />
-            <Stat
-              label="Bottleneck before"
-              value={`${plan.before.cycle_time_min.toFixed(2)} min`}
-              hint={`Station ${plan.before.bottleneck_station}`}
-              tone="fail"
-            />
+            <Stat label="Bottleneck before" value={`${plan.before.cycle_time_min.toFixed(2)} min`} hint={`Station ${plan.before.bottleneck_station}`} tone="fail" />
           </div>
 
           <Card
@@ -170,8 +160,20 @@ export function LinePlanningPage() {
 
           <div className="grid grid-2">
             {/* one scale for both, so the shorter bottleneck is visible */}
-            <PlanCard title="Before" side={plan.before} names={names} ideal={plan.total_smv / plan.workers} max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1} />
-            <PlanCard title="After" side={plan.after} names={names} ideal={plan.total_smv / plan.workers} max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1} />
+            <PlanCard
+              title="Before"
+              side={plan.before}
+              names={names}
+              ideal={plan.total_smv / plan.workers}
+              max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1}
+            />
+            <PlanCard
+              title="After"
+              side={plan.after}
+              names={names}
+              ideal={plan.total_smv / plan.workers}
+              max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1}
+            />
           </div>
         </>
       )}

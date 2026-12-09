@@ -14,3 +14,8 @@ export function useObjectUrl(file: File | null): string | null {
 export function pct(n: number, digits = 1): string {
   return `${(n * 100).toFixed(digits)}%`
 }
+
+/** Size in KB / MB for a file chip. */
+export function fileSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+}

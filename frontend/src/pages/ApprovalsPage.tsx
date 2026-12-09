@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, PageHeader, Pill, SourceBadge } from '../components/ui'
-import { KIND_LABELS, decideApproval, listApprovals, listAudit, type Approval, type AuditEntry } from '../modules/workflows'
+import { KIND_LABELS, actionLabel, actorLabel, decideApproval, listApprovals, listAudit, type Approval, type AuditEntry } from '../modules/workflows'
 
 export function ApprovalsPage() {
   const [view, setView] = useState<'pending' | 'all'>('pending')
@@ -77,7 +77,8 @@ export function ApprovalsPage() {
                 <span>{ap.summary}</span>
                 {typeof ap.details?.message === 'string' && <span className="small muted">Message: “{ap.details.message}”</span>}
                 <span className="small muted">
-                  Asked by {ap.requested_by.replace(/^agent:/, 'agent ')} · {new Date(ap.created_at).toLocaleString()}
+                  Asked by {actorLabel({ actor: ap.requested_by })} ·{' '}
+                  {new Date(ap.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   {ap.decided_by ? ` · decided by ${ap.decided_by}` : ''}
                 </span>
                 {ap.outcome && Object.keys(ap.outcome).length > 0 && <span className="small">Done: {JSON.stringify(ap.outcome)}</span>}
@@ -108,35 +109,41 @@ export function ApprovalsPage() {
         <p className="muted small" style={{ marginTop: 0 }}>
           Every AI result, approval and agent action, newest first.
         </p>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What</th>
-                <th>On</th>
-                <th>Model</th>
-              </tr>
-            </thead>
-            <tbody>
-              {audit.map((a) => (
-                <tr key={a.id}>
-                  <td className="small">{new Date(a.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
-                  <td className="small">{a.actor}</td>
-                  <td>
-                    <code>{a.action}</code>
-                  </td>
-                  <td className="small">{a.target}</td>
-                  <td className="small muted">
-                    {a.model ?? '—'}
-                    {a.confidence != null ? ` · ${Math.round(a.confidence * 100)}%` : ''}
-                  </td>
+        {audit.length === 0 ? (
+          <p className="muted small">Nothing logged yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Who</th>
+                  <th>What</th>
+                  <th>On</th>
+                  <th>Model</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {audit.map((a) => (
+                  <tr key={a.id}>
+                    <td className="small nowrap" title={new Date(a.created_at).toLocaleString()}>
+                      {new Date(a.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </td>
+                    <td className="small">{actorLabel(a)}</td>
+                    <td className="small" title={a.action}>
+                      {actionLabel(a.action)}
+                    </td>
+                    <td className="small">{a.target}</td>
+                    <td className="small muted">
+                      {a.model ?? '—'}
+                      {a.confidence != null ? ` · ${Math.round(a.confidence * 100)}%` : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </>
   )

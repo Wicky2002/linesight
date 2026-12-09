@@ -18,21 +18,24 @@ const TYPE_WORDS: [DefectType, RegExp][] = [
   ['loose_threads', /\b(thread|threads|loose end|tail)\b/],
 ]
 const PASS = /^(pass|passed|good|ok|okay|fine|clean|no defects?)\b/
+// Words that are not part of where the defect is: verdicts, severity, the defect's own nouns.
+const FILLER =
+  /\b(fail|failed|failing|reject|rejected|defect|defects|it|has|have|there|is|are|a|an|the|on|at|in|near|by|minor|major|critical|small|slight|stitch|stitches|stitching)\b/g
 const GENERIC = new Set(['attach', 'set', 'join', 'seam', 'the', 'and', 'of'])
 
 export function parseSpoken(text: string, ops: Operation[]): Spoken {
-  const t = text.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = text
+    .toLowerCase()
+    .replace(/[.,!?]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (!t) return { result: 'unknown', reason: 'Nothing heard.' }
   if (PASS.test(t)) return { result: 'pass' }
   const found = TYPE_WORDS.find(([, re]) => re.test(t))
   if (!found) return { result: 'unknown', reason: `Didn't catch a defect in "${text}". Try "minor stain, left pocket".` }
   const type = found[0]
   const severity = /\bcritical\b/.test(t) ? 'critical' : /\bminor\b|\bsmall\b|\bslight\b/.test(t) ? 'minor' : 'major'
-  const location = t
-    .replace(found[1], ' ')
-    .replace(/\b(minor|major|critical|small|slight|on|at|the|a|in|near)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const location = t.replace(new RegExp(found[1].source, 'g'), ' ').replace(FILLER, ' ').replace(/\s+/g, ' ').trim()
   const words = new Set(location.split(' '))
   // The step whose name shares a specific word with the location: "collar" -> Collar attach.
   const op = ops.find((o) =>
@@ -56,14 +59,7 @@ export function recordSpoken(input: { styleId: string; lineId: string; spoken: S
   if (s.result === 'unknown') return Promise.reject(new Error(s.reason))
   return apiFetch<Inspection>(
     '/quality/manual',
-    json({
-      style_id: input.styleId,
-      line_id: input.lineId,
-      result: s.result,
-      defects: s.result === 'fail' ? [s.defect] : [],
-      note: input.note ?? '',
-      source: input.source,
-    }),
+    json({ style_id: input.styleId, line_id: input.lineId, result: s.result, defects: s.result === 'fail' ? [s.defect] : [], note: input.note ?? '', source: input.source }),
   ).then(normalizeInspection)
 }
 
@@ -71,11 +67,7 @@ export function recordSpoken(input: { styleId: string; lineId: string; spoken: S
 export const INSPECT_TOOLS = [
   {
     functionDeclarations: [
-      {
-        name: 'record_pass',
-        description: 'The piece in the inspector\'s hands is good: "pass", "good", "next".',
-        parameters: { type: 'OBJECT', properties: {} },
-      },
+      { name: 'record_pass', description: 'The piece in the inspector\'s hands is good: "pass", "good", "next".', parameters: { type: 'OBJECT', properties: {} } },
       {
         name: 'record_defect',
         description: 'The inspector names a defect, e.g. "minor stain, left pocket".',
@@ -117,11 +109,6 @@ export function fromCall(name: string | undefined, args: Record<string, unknown>
   const opId = typeof args.operation_id === 'string' && ops.some((o) => o.id === args.operation_id) ? args.operation_id : null
   return {
     result: 'fail',
-    defect: {
-      type,
-      severity: sev === 'minor' || sev === 'critical' ? sev : 'major',
-      location: String(args.location ?? '').slice(0, 80),
-      likely_operation_id: opId,
-    },
+    defect: { type, severity: sev === 'minor' || sev === 'critical' ? sev : 'major', location: String(args.location ?? '').slice(0, 80), likely_operation_id: opId },
   }
 }

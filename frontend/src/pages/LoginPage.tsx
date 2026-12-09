@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import { ROLES, ROLE_LABELS } from '../auth/roles'
 import { canOpen, homeFor } from '../nav'
 import { ErrorNote } from '../components/ui'
+import { Logo } from '../components/icons'
 
 export function LoginPage() {
   const { user, demoMode, signIn, signInDemo } = useAuth()
@@ -36,9 +37,7 @@ export function LoginPage() {
     <div className="login">
       <div className="login-card card">
         <div className="brand brand-lg">
-          <span className="brand-mark" aria-hidden>
-            ▦
-          </span>
+          <Logo size={30} />
           LineSight
         </div>
         <p className="muted">AI helper for garment factories</p>

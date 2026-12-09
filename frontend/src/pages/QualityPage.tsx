@@ -9,11 +9,13 @@ import { AnomalyOverlay, ModelCard, OfflineCard, ReviewBar, ScreeningNote } from
 import { checkOffline, queue, savedModel, type AnomalyModel } from '../modules/anomaly'
 import { useAuth } from '../auth/useAuth'
 import { InspectorVoice } from '../components/InspectorVoice'
+import { LineSelect, StyleSelect } from '../components/pickers'
+import { useLineName } from '../components/useCatalog'
 
-const LINES = ['L1', 'L2']
 const SEVERITY_COLOR: Record<Defect['severity'], string> = { minor: '#9a6100', major: '#c0362c', critical: '#7a1010' }
 
 export function QualityPage() {
+  const lineName = useLineName()
   const [piece, setPiece] = useState<File | null>(null)
   const [golden, setGolden] = useState<File | null>(null)
   const [styleId, setStyleId] = useState('ST-1042')
@@ -111,7 +113,10 @@ export function QualityPage() {
 
   return (
     <>
-      <PageHeader title="Quality check" subtitle="Compare a piece with the golden sample. An anomaly model trained on good pieces looks first; Gemini names the defect and the step that likely caused it." />
+      <PageHeader
+        title="Quality check"
+        subtitle="Compare a piece with the golden sample. An anomaly model trained on good pieces looks first; Gemini names the defect and the step that likely caused it."
+      />
 
       <div className="grid grid-2">
         <Card title="1. Photos">
@@ -123,15 +128,11 @@ export function QualityPage() {
             <div className="form-row">
               <label>
                 <span className="field-label">Style</span>
-                <input value={styleId} onChange={(e) => setStyleId(e.target.value)} required />
+                <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
                 <span className="field-label">Line</span>
-                <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
-                  {LINES.map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
-                </select>
+                <LineSelect value={lineId} onChange={setLineId} />
               </label>
             </div>
             <div className="row">
@@ -159,15 +160,14 @@ export function QualityPage() {
             <>
               {result.check_by_hand && (
                 <p className="notice">
-                  Check this piece by hand{result.reasons.length ? `: ${result.reasons.join('; ')}` : '.'}
+                  Check this piece by hand
+                  {result.reasons.length ? `: ${result.reasons.join('; ')}` : '.'}
                 </p>
               )}
               {pieceUrl && (
                 <AnnotatedImage src={pieceUrl} alt="Checked piece">
                   {result.anomaly && <AnomalyOverlay anomaly={result.anomaly} />}
-                  {result.defects.map((d, i) =>
-                    d.box_2d.length === 4 ? <Box key={i} box={d.box_2d} color={SEVERITY_COLOR[d.severity]} label={`${i + 1}`} /> : null,
-                  )}
+                  {result.defects.map((d, i) => (d.box_2d.length === 4 ? <Box key={i} box={d.box_2d} color={SEVERITY_COLOR[d.severity]} label={`${i + 1}`} /> : null))}
                 </AnnotatedImage>
               )}
               <ScreeningNote result={result} />
@@ -178,7 +178,15 @@ export function QualityPage() {
               )}
               {!result.likely_operation_id && result.notes && <p className="explain">{result.notes}</p>}
               <p className="muted small">Confidence {Math.round(result.confidence * 100)}%</p>
-              {source === 'api' && <ReviewBar inspection={result} onDone={(i) => { setResult(i); loadRecent() }} />}
+              {source === 'api' && (
+                <ReviewBar
+                  inspection={result}
+                  onDone={(i) => {
+                    setResult(i)
+                    loadRecent()
+                  }}
+                />
+              )}
             </>
           )}
         </Card>
@@ -225,7 +233,7 @@ export function QualityPage() {
         <OfflineCard styleId={styleId} offline={offline} setOffline={setOffline} model={model} setModel={setModel} />
       </div>
 
-      <Card title={`Recent checks on ${lineId}`} aside={<SourceBadge source={recentSource} />}>
+      <Card title={`Recent checks on ${lineName(lineId)}`} aside={<SourceBadge source={recentSource} />}>
         {recent.length === 0 ? (
           <p className="empty">No checks yet today.</p>
         ) : (

@@ -31,5 +31,22 @@ def list_audit(
         # Filter in Firestore, sort here: avoids needing a composite index per filter.
         docs = store.query("audit_log", where=where)
         docs.sort(key=lambda d: d.get("created_at", ""), reverse=True)
-        return docs[:limit]
-    return store.query("audit_log", order_by="-created_at", limit=limit)
+        return _with_names(store, docs[:limit])
+    return _with_names(store, store.query("audit_log", order_by="-created_at", limit=limit))
+
+
+def _with_names(store, docs: list[dict]) -> list[dict]:
+    """Add actor_name for people ("user:u-qi" -> their display name), so the UI never shows raw ids."""
+    names: dict[str, str | None] = {}
+    out = []
+    for d in docs:
+        actor = str(d.get("actor", ""))
+        if actor.startswith("user:"):
+            uid = actor[5:]
+            if uid not in names:
+                u = store.get("users", uid)
+                names[uid] = (u or {}).get("name") or (u or {}).get("display_name")
+            if names[uid]:
+                d = {**d, "actor_name": names[uid]}
+        out.append(d)
+    return out
