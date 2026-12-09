@@ -1,0 +1,54 @@
+[
+  {
+    "id": "B-101",
+    "style_id": "ST-1042",
+    "line_id": "L1",
+    "size": "M",
+    "date": "2026-12-08",
+    "pieces_measured": 10,
+    "pieces_passed": 10,
+    "pass_rate": 1.0,
+    "failed_points": [],
+    "status": "pass",
+    "ship_decision": "ship",
+    "measured_at": "2026-12-08T05:30:00+00:00",
+    "created_at": "2026-12-08T05:30:00+00:00"
+  },
+  {
+    "id": "B-102",
+    "style_id": "ST-1042",
+    "line_id": "L1",
+    "size": "L",
+    "date": "2026-12-08",
+    "pieces_measured": 10,
+    "pieces_passed": 8,
+    "pass_rate": 0.8,
+    "failed_points": [
+      {
+        "point": "chest_width",
+        "spec_cm": 57.0,
+        "tolerance_cm": 1.0,
+        "worst_cm": 58.6
+      }
+    ],
+    "status": "fail",
+    "ship_decision": "pending",
+    "measured_at": "2026-12-08T10:00:00+00:00",
+    "created_at": "2026-12-08T10:00:00+00:00"
+  },
+  {
+    "id": "B-103",
+    "style_id": "ST-1042",
+    "line_id": "L2",
+    "size": "M",
+    "date": "2026-12-08",
+    "pieces_measured": 10,
+    "pieces_passed": 10,
+    "pass_rate": 1.0,
+    "failed_points": [],
+    "status": "pass",
+    "ship_decision": "ship",
+    "measured_at": "2026-12-08T08:30:00+00:00",
+    "created_at": "2026-12-08T08:30:00+00:00"
+  }
+]
