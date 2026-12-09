@@ -72,6 +72,9 @@ class Settings:
     alert_email_to: str = field(default_factory=lambda: os.getenv("ALERT_EMAIL_TO", "").strip())
     # Cloud Scheduler sends this in X-Scheduler-Token when it calls POST /workflows/run-due.
     scheduler_token: str = field(default_factory=lambda: os.getenv("SCHEDULER_TOKEN", "").strip())
+    # Model Armor template for screening what managers type (#18), e.g.
+    # projects/<p>/locations/us-central1/templates/<t>. Empty = local prompt-injection check only.
+    model_armor_template: str = field(default_factory=lambda: os.getenv("MODEL_ARMOR_TEMPLATE", "").strip())
     # Seconds between in-process run-due checks; 0 = off (use Cloud Scheduler instead).
     scheduler_interval_s: int = field(default_factory=lambda: int(os.getenv("SCHEDULER_INTERVAL_S") or "0"))
 
