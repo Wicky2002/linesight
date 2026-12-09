@@ -5,7 +5,8 @@ import { useAuth } from '../auth/useAuth'
 import { canOpen } from '../nav'
 import { Card, ErrorNote, HBars, PageHeader, Pill, Stat } from '../components/ui'
 import { pct } from '../components/helpers'
-import { factoryDay, loadDashboard, type DashboardSources, type DashboardSummary } from '../modules/dashboard'
+import { factoryDay, loadDashboard, type DashboardSources, type DashboardSummary, type LineSummary } from '../modules/dashboard'
+import { findCauses, type CauseReport } from '../modules/production'
 
 const REFRESH_MS = 30_000
 /** Same threshold as the design-doc example workflow ("defects above 3%"). */
@@ -50,6 +51,8 @@ export function DashboardPage() {
     : null
   const failedBatches = lines.flatMap((l) => l.batches_failed)
 
+  const planned = lines.some((l) => l.output_source === 'plan')
+  const canAsk = ['manager', 'admin', 'supervisor', 'engineer'].includes(user?.role ?? '') && Boolean(sources?.production)
   const sample = (real: boolean | undefined): ReactNode => (real ? null : <Pill tone="check">sample</Pill>)
 
   return (
@@ -84,11 +87,11 @@ export function DashboardPage() {
 
       <div className="stats">
         <Stat
-          label={lines.some((l) => l.output_source === 'plan') ? 'Planned output' : 'Output now'}
+          label={planned ? 'Planned output' : 'Output (counted)'}
           value={target ? `${output.toFixed(0)} / hr` : '—'}
           hint={
             <>
-              target {target} / hr{lines.some((l) => l.output_source === 'plan') ? ' · from the approved line plans' : ''}{' '}
+              target {target} / hr{planned ? ' · from the approved line plans' : ' · average of the hours recorded'}{' '}
               {sample(sources?.production)}
             </>
           }
@@ -141,6 +144,14 @@ export function DashboardPage() {
             />
             <table style={{ marginTop: '0.5rem' }}>
               <tbody>
+                {l.output_source === 'counter' && (
+                  <tr>
+                    <th>Counted</th>
+                    <td>
+                      {l.pieces_today} pieces in {l.hours_counted} h <span className="muted small">· plan {l.planned_pieces_per_hour ?? '—'} / hr</span>
+                    </td>
+                  </tr>
+                )}
                 <tr>
                   <th>Bottleneck</th>
                   <td>{l.bottleneck_operation ?? '—'}</td>
@@ -168,6 +179,7 @@ export function DashboardPage() {
                 </tr>
               </tbody>
             </table>
+            {canAsk && l.failed > 0 && <WhyPanel line={l} date={date} />}
           </Card>
         ))}
       </div>
@@ -179,5 +191,56 @@ export function DashboardPage() {
         </p>
       )}
     </>
+  )
+}
+
+/** The cause finder: quality -> time study -> line plan -> maintenance, for the step with most failures. */
+function WhyPanel({ line, date }: { line: LineSummary; date: string }) {
+  const [report, setReport] = useState<CauseReport | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function ask() {
+    setBusy(true)
+    setError(null)
+    try {
+      setReport(await findCauses(line.line_id, date))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!report) {
+    return (
+      <div style={{ marginTop: '0.75rem' }}>
+        <button className="btn btn-sm" onClick={() => void ask()} disabled={busy}>
+          {busy ? 'Looking…' : 'Why the defects?'}
+        </button>
+        <ErrorNote error={error} />
+      </div>
+    )
+  }
+  const top = report.causes[0]
+  return (
+    <div className="why" style={{ marginTop: '0.75rem' }}>
+      <p style={{ margin: 0 }}>
+        <strong>{top ? top.title : report.summary}</strong>
+      </p>
+      {top && <p className="small" style={{ margin: '0.25rem 0' }}>Next: {top.suggestion}</p>}
+      <ul className="small muted" style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem' }}>
+        {report.evidence.map((e, i) => (
+          <li key={i}>
+            <strong>{e.source.replace(/_/g, ' ')}:</strong> {e.text}
+          </li>
+        ))}
+      </ul>
+      {report.causes.length > 1 && (
+        <p className="small muted" style={{ marginBottom: 0 }}>
+          Also possible: {report.causes.slice(1).map((c) => c.title).join('; ')}.
+        </p>
+      )}
+    </div>
   )
 }

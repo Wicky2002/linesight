@@ -1,10 +1,14 @@
-"""The only four things the workflow agent can do, with the safety rules built in.
+"""The only things the workflow agent can do, with the safety rules built in.
 
 - read_line_data    read-only numbers for a day (and line)
 - make_report       plain-text summary of a day's lines
 - send_alert        queue a message to people by ROLE (only roles the workflow names)
 - request_approval  create a pending approval for a big action (hold a batch, email the
-                    buyer, move workers). The action itself only happens when a manager approves.
+                    buyer, move workers, a new line plan). It only happens when a manager approves.
+- find_cause        why a step makes defects (quality -> time study -> line plan -> tickets)
+- rebalance_line    draft a line plan with measured SMVs and request its approval
+- check_shipments   forecast open orders; alert about the ones at risk
+- schedule_time_studies  time study tasks for a line's new style
 
 Guards live here, not in the prompt, so they hold whether the ADK agent or the plain
 executor calls them: max messages per run, allowed roles and approval kinds, and
@@ -24,12 +28,16 @@ from typing import Any
 
 from app import audit
 from app.db import Store, factory_today, now_iso
+from app.insights import shipment, study_tasks
+from app.insights.causes import find_causes
+from app.insights.rebalance import rebalance_request
+from app.line_planning.service import PlanError, draft_plan
 from app.workflows.dry_run import line_stats
 from app.workflows.schema import Workflow
 
 ACTOR = "agent:workflow_runner"
 # Big actions: never done by the agent, only requested. move_workers is for line-plan workflows.
-APPROVAL_KINDS = {"hold_batch", "send_email", "move_workers"}
+APPROVAL_KINDS = {"hold_batch", "send_email", "move_workers", "line_plan"}
 
 
 class ToolBox:
@@ -46,6 +54,7 @@ class ToolBox:
         fired: list[dict[str, Any]] | None = None,
     ) -> None:
         self.store = store
+        self.workflow = workflow
         self.workflow_id = workflow_id
         self.run_id = run_id
         self.day = day or factory_today()
@@ -70,6 +79,11 @@ class ToolBox:
         if any(a.tool == "create_ticket" for a in workflow.actions):
             self.alert_roles.add("maintenance")
         self.approval_kinds = {a.tool for a in workflow.actions if a.tool in APPROVAL_KINDS}
+        self.alert_roles |= {
+            a.to_role for a in workflow.actions if a.tool in ("find_cause", "check_shipments", "schedule_time_studies")
+        }
+        if any(a.tool == "rebalance_line" for a in workflow.actions):
+            self.approval_kinds.add("line_plan")
 
     # --- helpers -----------------------------------------------------------------------
     def _key(self, *parts: Any) -> str:
@@ -79,7 +93,7 @@ class ToolBox:
     def _clean_target(self, kind: str, target: str) -> str:
         """Turn "batch B-102", "B-102." or "b-102" into "B-102", so one thing gets one approval."""
         target = (target or "").strip()
-        collections = ("batches", "lines") if kind != "move_workers" else ("lines",)
+        collections = ("lines",) if kind in ("move_workers", "line_plan") else ("batches", "lines")
         for token in [target, *reversed(re.split(r"[\s:,;#()\[\]]+", target))]:
             token = token.strip(" .'\"")
             for candidate in dict.fromkeys((token, token.upper())):
@@ -141,7 +155,10 @@ class ToolBox:
         text = f"LineSight report for {day}\n" + ("\n".join(rows) if rows else "No production data for this day.")
         return self._log("make_report", {"day": day}, {"status": "ok", "text": text})
 
-    def send_alert(self, to_role: str, message: str, line_id: str | None = None, channel: str = "chat") -> dict:
+    def send_alert(
+        self, to_role: str, message: str, line_id: str | None = None, channel: str = "chat", about: str | None = None
+    ) -> dict:
+        """`about` tells apart several messages to one person in one run (e.g. one per order)."""
         args = {"to_role": to_role, "line_id": line_id, "channel": channel, "message": message[:500]}
         if self.stopped:
             return self._log("send_alert", args, {"status": "refused", "reason": self.stopped})
@@ -159,7 +176,8 @@ class ToolBox:
             # One message per person, per line, per thing that fired (same workflow, same data day),
             # however often the agent asks and however often the workflow is run.
             refs = sorted(set(self.refs.get(line_id) or []))
-            doc_id = "msg_" + self._key("alert", user["id"], line_id, refs)
+            parts = ("alert", user["id"], line_id, refs) + ((about,) if about else ())
+            doc_id = "msg_" + self._key(*parts)
             if self.store.get("messages", doc_id):
                 skipped.append(user["id"])
                 self.already_done += 1
@@ -249,3 +267,101 @@ class ToolBox:
         if doc_id not in self.approval_ids:
             self.approval_ids.append(doc_id)
         return self._log("request_approval", args, {"status": "pending", "approval_id": doc_id})
+
+    # --- cross-module tools -----------------------------------------------------------
+    def find_cause(
+        self, line_id: str | None, day: str, to_role: str, operation_id: str | None = None, channel: str = "chat"
+    ) -> dict[str, Any]:
+        """Explain the defects on a line (every line with failed pieces when line_id is None) to a role."""
+        if line_id:
+            lines = [line_id]
+        else:
+            failed = {
+                i["line_id"]
+                for i in self.store.query("inspections", where=[("date", "==", day)])
+                if i.get("result") == "fail"
+            }
+            lines = sorted(failed)
+        results = []
+        for lid in lines:
+            found = find_causes(self.store, lid, day, operation_id)
+            if found["status"] != "ok":
+                continue
+            text = found["summary"]
+            if len(found["causes"]) > 1:
+                text += " Also: " + "; ".join(c["title"] for c in found["causes"][1:3]) + "."
+            sent = self.send_alert(to_role, text[:500], lid, channel, about=f"cause:{found['operation_id']}")
+            results.append(
+                {
+                    "line_id": lid,
+                    "operation_id": found["operation_id"],
+                    "causes": [c["cause"] for c in found["causes"]],
+                    "alert": sent.get("status"),
+                }
+            )
+        result = {"status": "ok" if results else "nothing_to_explain", "lines": results}
+        return self._log("find_cause", {"line_id": line_id, "day": day, "operation_id": operation_id}, result)
+
+    def rebalance_line(self, line_id: str, reason: str) -> dict[str, Any]:
+        """Draft a line plan with measured SMVs (once per line per data day) and ask for its approval."""
+        args = {"line_id": line_id, "reason": reason[:300]}
+        if "line_plan" not in self.approval_kinds:
+            return self._log("rebalance_line", args, {"status": "refused", "reason": "this workflow cannot re-plan"})
+        doc_id = "ap_" + self._key("approval", "line_plan", line_id)
+        if self.store.get("approvals", doc_id):  # an earlier run already drafted one: don't draft another
+            return self.request_approval("line_plan", line_id, reason)
+        try:
+            req, sources = rebalance_request(self.store, line_id, self.day)
+            plan = draft_plan(
+                self.store,
+                req,
+                by=self.by,
+                actor="agent:workflow_runner",
+                extra={
+                    "source": "workflow",
+                    "workflow_id": self.workflow_id,
+                    "reason": reason[:300],
+                    "smv_sources": sources,
+                },
+            )
+        except PlanError as exc:
+            return self._log("rebalance_line", args, {"status": "refused", "reason": str(exc)})
+        measured = [o for o, src in sources.items() if src.startswith("time study")]
+        summary = (
+            f"New line plan for {line_id}: {plan['before']['pieces_per_hour']:.0f} -> {plan['pieces_per_hour']} "
+            f"pieces/hour (target {plan.get('target_per_hour') or '-'}). Why: {reason.rstrip('.')}."
+            + (f" Uses measured SMVs for {', '.join(measured)}." if measured else "")
+        )
+        result = self.request_approval("line_plan", line_id, summary, {"line_plan_id": plan["id"]})
+        self._log("rebalance_line", args, {"status": result.get("status"), "line_plan_id": plan["id"]})
+        return {**result, "line_plan_id": plan["id"]}
+
+    def check_shipments(self, day: str, to_role: str, channel: str = "email") -> dict[str, Any]:
+        forecasts = shipment.all_forecasts(self.store, day)
+        risky = [f for f in forecasts if f["risk"] != "on_track"]
+        for f in risky:
+            label = "will be LATE" if f["risk"] == "late" else "is tight (a day or less to spare)"
+            text = f"Order {f['order_id']} ({f.get('buyer') or f['style_id']}) {label}. {f['why']}"
+            self.send_alert(to_role, text[:500], None, channel, about=f"order:{f['order_id']}:{f['risk']}")
+        result = {
+            "status": "ok",
+            "orders": len(forecasts),
+            "at_risk": [{"order_id": f["order_id"], "risk": f["risk"]} for f in risky],
+        }
+        return self._log("check_shipments", {"day": day}, result)
+
+    def schedule_time_studies(
+        self, style_id: str, line_id: str, day: str, within_days: int, to_role: str = "engineer"
+    ) -> dict[str, Any]:
+        created = study_tasks.schedule(
+            self.store, style_id, line_id, day, within_days, by=self.by, workflow_id=self.workflow_id
+        )
+        if created:
+            names = ", ".join(t["operation"] for t in created)
+            text = (
+                f"{line_id} started {style_id}: please time-study {len(created)} step(s) by "
+                f"{created[0]['due_date']}: {names}."
+            )
+            self.send_alert(to_role, text[:500], line_id, "chat", about=f"studies:{style_id}")
+        result = {"status": "ok", "created": [t["id"] for t in created]}
+        return self._log("schedule_time_studies", {"style_id": style_id, "line_id": line_id}, result)

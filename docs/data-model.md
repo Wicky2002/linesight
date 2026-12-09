@@ -184,9 +184,13 @@ Workflow JSON (`backend/app/workflows/schema.py` is the source of truth):
 }
 ```
 
-- trigger: `schedule` (`time` HH:MM, `days`) or `event` (`inspection.completed`, `batch.measured`)
-- metrics: `defect_rate` (%), `batch_pass_rate` (%), `batch_status` (`pass`/`fail`/`check_by_hand`)
-- tools: `send_report`, `send_alert`, `create_ticket`, `send_email`*, `hold_batch`* (* means it always needs approval)
+- trigger: `schedule` (`time` HH:MM, `days`) or `event` (`inspection.completed`, `batch.measured`,
+  `output.logged`, `style.started`)
+- metrics: `defect_rate` (%), `batch_pass_rate` (%), `batch_status` (`pass`/`fail`/`check_by_hand`),
+  `output_vs_target` (% of the plan's target, averaged over `hours` 1–8)
+- tools: `send_report`, `send_alert`, `create_ticket`, `send_email`*, `hold_batch`*, `find_cause`,
+  `rebalance_line`*, `check_shipments`, `schedule_time_studies` (`days` 1–14)
+  (* means it always needs approval). See [manager-workflows.md](manager-workflows.md).
 
 ### workflow_runs (#13, #14)
 | field | type | notes |
@@ -273,6 +277,49 @@ sends it from their own mailbox and marks it sent (`POST /buyer-updates/{id}/sen
 | status | string | `draft` → `sent` (by a person) |
 | gmail_draft | bool | also saved in the Gmail account's Drafts folder |
 | drafted_by, sent_by, sent_at, created_at, updated_at | string | |
+
+### output_logs
+Pieces a line finished in one hour, recorded by its supervisor (`POST /output`). Id
+`out-<line>-<date>-<hour>`: recording the hour again replaces it.
+
+| field | type | notes |
+|---|---|---|
+| line_id, style_id, date | string | |
+| hour | int | 8 = 08:00–08:59 (shift hours 6–22) |
+| pieces | int | |
+| by, created_at, updated_at | string | |
+
+### orders
+A buyer order the shipment-risk forecast watches (`POST /orders`, merchandisers and managers).
+
+| field | type | notes |
+|---|---|---|
+| style_id, buyer | string | id is the buyer's order number |
+| quantity | int | good pieces to ship |
+| due_date, start_date | string | output from `start_date` on counts towards it |
+| line_ids | string[] | lines making it |
+| good_pieces_before | int | good pieces finished before LineSight counted |
+| status | string | `open` (only open orders are forecast) |
+
+### style_changes
+One per line switching style (`PUT /lines/{id}/style`); the `style.started` event.
+
+| field | type | notes |
+|---|---|---|
+| line_id, style_id, previous_style_id, date, by, created_at | string | |
+
+### time_study_tasks
+Made by the `schedule_time_studies` tool. Id `tst-<style>-<line>-<op>`: one per step, never twice.
+Closed when a time study of that step on that line is saved.
+
+| field | type | notes |
+|---|---|---|
+| style_id, line_id, operation_id, operation | string | |
+| due_date | string | `days` working days (Mon–Sat) after the style started |
+| status | string | `open` → `done` |
+| assigned_role | string | `engineer` |
+| time_study_id, done_at | string \| null | the study that closed it, and when |
+| workflow_id, by, created_at | string | |
 
 ### audit_log (#17)
 Append-only. Write it with `app.audit.record()` (alias `audit.log`). Read it with `GET /audit?limit=&action=&target=&date=` (managers).

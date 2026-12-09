@@ -3,7 +3,7 @@ import { canOpen, homeFor, visibleNav } from './nav'
 
 describe('role-based navigation', () => {
   it('engineers see engineering pages only', () => {
-    expect(visibleNav('engineer').map((i) => i.path)).toEqual(['/time-study', '/line-planning'])
+    expect(visibleNav('engineer').map((i) => i.path)).toEqual(['/production', '/time-study', '/line-planning'])
   })
 
   it('inspectors see quality pages only', () => {
@@ -21,7 +21,7 @@ describe('role-based navigation', () => {
   })
 
   it('supervisors see the dashboard and workflows', () => {
-    expect(visibleNav('supervisor').map((i) => i.path)).toEqual(['/dashboard', '/workflows'])
+    expect(visibleNav('supervisor').map((i) => i.path)).toEqual(['/dashboard', '/production', '/workflows'])
     expect(canOpen('merchandiser', '/dashboard')).toBe(true)
     expect(canOpen('merchandiser', '/quality')).toBe(false)
   })

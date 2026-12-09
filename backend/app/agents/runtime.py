@@ -62,6 +62,16 @@ def execute_direct(box: ToolBox, wf: Workflow, fired: list[dict[str, Any]], day:
             elif a.tool == "hold_batch":
                 batch = ctx.get("batch_id") or item.get("trigger_id")
                 box.request_approval("hold_batch", batch, f"Hold batch {batch}: {item['reason']}.")
+            elif a.tool == "find_cause":
+                box.find_cause(line_id, day, a.to_role or "supervisor", ctx.get("operation_id"), a.channel or "chat")
+            elif a.tool == "rebalance_line":
+                if line_id:
+                    box.rebalance_line(line_id, item["reason"])
+            elif a.tool == "check_shipments":
+                box.check_shipments(day, a.to_role or "merchandiser", a.channel or "email")
+            elif a.tool == "schedule_time_studies":
+                if line_id and ctx.get("style_id"):
+                    box.schedule_time_studies(ctx["style_id"], line_id, day, a.days or 2, a.to_role or "engineer")
             elif a.tool == "send_email":
                 target = ctx.get("batch_id") or item.get("trigger_id") or line_id or "factory"
                 body = a.message or f"{item['reason']}."
@@ -190,7 +200,7 @@ def _summary(box: ToolBox, fired: int) -> str:
     return ", ".join(parts) + "."
 
 
-def trigger_event(store: Store, event: str, target_id: str, by: str | None = None) -> list[Doc]:
+def trigger_event(store: Store, event: str, target_id: str, by: str | None = None, day: str | None = None) -> list[Doc]:
     """Call after saving an inspection ("inspection.completed") or a batch ("batch.measured").
 
     Runs every ACTIVE workflow listening for that event. Never raises: a broken workflow
@@ -201,7 +211,7 @@ def trigger_event(store: Store, event: str, target_id: str, by: str | None = Non
         if (doc.get("workflow") or {}).get("trigger", {}).get("event") != event:
             continue
         try:
-            results.append(run_workflow(store, doc["id"], trigger_id=target_id, by=by))
+            results.append(run_workflow(store, doc["id"], day=day, trigger_id=target_id, by=by))
         except Exception as exc:
             log.exception("workflow %s failed on %s %s", doc["id"], event, target_id)
             audit.record(

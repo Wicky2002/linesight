@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app import gemini
 from app.db import Store
-from app.workflows.schema import TOOLS, Workflow, gemini_schema
+from app.workflows.schema import SELF_FILTERING, TOOLS, Workflow, gemini_schema
 
 SYSTEM = """You turn a garment factory manager's request into a workflow JSON object.
 
@@ -17,11 +17,16 @@ Triggers:
   looks at the previous full day. Use it for daily reports and daily checks.
 - event "inspection.completed": runs each time an inline quality inspection is saved.
 - event "batch.measured": runs each time a batch finishes its final measurement check.
+- event "output.logged": runs each time a supervisor records the pieces a line made in an hour.
+- event "style.started": runs when a line starts making a new style.
 
 Metrics for conditions (percentages are numbers from 0 to 100):
 - defect_rate: percent of inline-inspected pieces that failed, per line, for the day so far.
 - batch_pass_rate: percent of measured pieces in a batch that were within tolerance.
 - batch_status: the batch result, compared with == or != against pass, fail or check_by_hand.
+- output_vs_target: a line's average pieces an hour over the last `hours` recorded hours, as a
+  percent of its approved plan's target (100 = on target). "Under 80% of target for 2 hours"
+  means output_vs_target < 80 with hours 2.
 Set line_id only when the request names a line. "Defects above 3%" means defect_rate > 3.
 
 Tools (the ONLY actions that exist):
@@ -40,7 +45,15 @@ Rules:
 - Never build anything that tracks, ranks, scores or punishes an individual worker: list it
   in `unsupported`.
 - A daily report is a schedule trigger with no conditions and one send_report action.
-- Set needs_approval to true when any action is send_email or hold_batch.
+- Set needs_approval to true when any action is send_email, hold_batch or rebalance_line.
+- "Find out why", "what is causing the defects", "root cause" -> find_cause (to_role: who should
+  hear it). On inspection.completed it needs no conditions: it only explains failed pieces.
+- "Re-plan / rebalance the line when it falls behind" -> event output.logged, condition
+  output_vs_target, action rebalance_line (a manager approves the new plan).
+- "Warn if an order won't make its date", "shipment risk" -> check_shipments (to_role
+  merchandiser unless named); usually a daily schedule, or batch.measured. No conditions needed.
+- "When a new style starts, schedule time studies within N days" -> event style.started,
+  action schedule_time_studies with days N and to_role engineer.
 - Write `name` (max 6 words) and `description` (one sentence) in plain English.
 """
 
@@ -103,8 +116,15 @@ _DAY_NAMES = {
 _EVENT_TEXT = {
     "inspection.completed": "an inline inspection is saved",
     "batch.measured": "a batch finishes final measurement",
+    "output.logged": "a supervisor records a line's hourly output",
+    "style.started": "a line starts a new style",
 }
-_METRIC_TEXT = {"defect_rate": "defect rate", "batch_pass_rate": "batch pass rate", "batch_status": "batch result"}
+_METRIC_TEXT = {
+    "defect_rate": "defect rate",
+    "batch_pass_rate": "batch pass rate",
+    "batch_status": "batch result",
+    "output_vs_target": "output",
+}
 _OP_TEXT = {">": "above", ">=": "at or above", "<": "below", "<=": "at or below", "==": "is", "!=": "is not"}
 _ROLE_TEXT = {
     "manager": "you (manager)",
@@ -129,10 +149,14 @@ def summarize(wf: Workflow) -> str:
         parts = []
         for c in wf.conditions:
             target = c.status if c.metric == "batch_status" else f"{c.value:g}%"
+            if c.metric == "output_vs_target":
+                target += f" of target, averaged over {c.hours or 1} hour{'s' if (c.hours or 1) != 1 else ''}"
             scope = f" on {c.line_id}" if c.line_id else ""
             parts.append(f"{_METRIC_TEXT[c.metric]}{scope} is {_OP_TEXT[c.op]} {target}".replace("is is", "is"))
         joiner = " and " if wf.match == "all" else " or "
         check = "If: " + joiner.join(parts) + "."
+    elif any(a.tool in SELF_FILTERING for a in wf.actions):
+        check = "If: always; the tools below decide what is worth saying."
     else:
         check = "If: always (no conditions)."
 
@@ -149,9 +173,21 @@ def summarize(wf: Workflow) -> str:
             acts.append("put the batch on hold")
         elif a.tool == "create_ticket":
             acts.append("open a maintenance ticket")
+        elif a.tool == "find_cause":
+            acts.append(f"find why the step makes defects (time study, line plan, tickets) and tell {who}")
+        elif a.tool == "rebalance_line":
+            acts.append("draft a new line plan with measured SMVs for a manager to approve")
+        elif a.tool == "check_shipments":
+            acts.append(f"forecast every open order and warn {who} about late or tight ones")
+        elif a.tool == "schedule_time_studies":
+            acts.append(
+                f"schedule a time study of each step not studied recently, due in {a.days} working days, and tell {who}"
+            )
     then = "Then: " + ", then ".join(acts) + "."
 
     approval = (
-        "Approval: a person approves before it acts." if wf.needs_approval else "Approval: not needed (messages only)."
+        "Approval: a person approves before it acts."
+        if wf.needs_approval
+        else "Approval: not needed (messages and read-only checks only)."
     )
     return "\n".join([when, check, then, approval])

@@ -14,11 +14,13 @@ import { MeasurementPage } from './pages/MeasurementPage'
 import { WorkflowsPage } from './pages/WorkflowsPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
 import { SystemPage } from './pages/SystemPage'
+import { ProductionPage } from './pages/ProductionPage'
 import { NoRolePage, NotFoundPage } from './pages/MiscPages'
 
 // One entry per screen. Paths and roles live in nav.ts.
 const PAGES: Record<string, ReactElement> = {
   '/dashboard': <DashboardPage />,
+  '/production': <ProductionPage />,
   '/time-study': <TimeStudyPage />,
   '/line-planning': <LinePlanningPage />,
   '/quality': <QualityPage />,

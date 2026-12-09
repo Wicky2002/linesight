@@ -12,8 +12,10 @@ def test_summary_from_seed_data(client) -> None:
     assert body["date"] == day
     assert [ln["line_id"] for ln in body["lines"]] == ["L1", "L2"]
     l1 = body["lines"][0]
-    assert l1["pieces_per_hour"] == 54 and l1["target_per_hour"] == 60
-    assert l1["output_source"] == "plan" and 0 < l1["efficiency"] <= 1
+    # yesterday's hourly counts: 52, 55, 54, 50, 44, 43, 46, 53
+    assert l1["output_source"] == "counter" and l1["pieces_today"] == 397 and l1["hours_counted"] == 8
+    assert l1["pieces_per_hour"] == 49.6 and l1["planned_pieces_per_hour"] == 54
+    assert l1["target_per_hour"] == 60 and 0 < l1["efficiency"] <= 1
     assert l1["bottleneck_operation"] == "Placket set"
     assert l1["inspections"] > 0 and l1["defect_rate"] is not None
     assert l1["top_defect"] and l1["top_defect_operation"]
@@ -43,3 +45,8 @@ def test_any_role_can_read_it_but_not_anonymous(client, anon) -> None:
     assert client.get("/dashboard/summary", headers=bearer("inspector")).status_code == 200
     assert anon.get("/dashboard/summary").status_code == 401
     assert client.get("/dashboard/summary?date=yesterday").status_code == 422
+
+
+def test_without_counts_output_comes_from_the_plan(client) -> None:
+    l1 = client.get("/dashboard/summary?date=2020-01-06").json()["lines"][0]
+    assert l1["output_source"] == "plan" and l1["pieces_per_hour"] == 54 and l1["pieces_today"] is None
