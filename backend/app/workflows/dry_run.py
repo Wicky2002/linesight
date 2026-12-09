@@ -135,6 +135,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                     "at": at,
                     "line_id": None,
                     "reason": "scheduled",
+                    "context": {"reason": "scheduled"},
                     "actions": _preview_actions(wf, store, None, {}, report),
                 }
             )
@@ -152,6 +153,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                             "at": at,
                             "line_id": lid,
                             "reason": reason,
+                            "context": {"reason": reason},
                             "actions": _preview_actions(wf, store, lid, {"reason": reason}, report),
                         }
                     )
@@ -174,6 +176,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                         "line_id": lid,
                         "reason": reason,
                         "trigger_id": ins["id"],
+                        "context": ctx,
                         "actions": _preview_actions(wf, store, lid, ctx, report),
                     }
                 )
@@ -191,6 +194,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                         "line_id": b["line_id"],
                         "reason": reason,
                         "trigger_id": b["id"],
+                        "context": {"reason": reason, "batch_id": b["id"]},
                         "actions": _preview_actions(
                             wf, store, b["line_id"], {"reason": reason, "batch_id": b["id"]}, report
                         ),

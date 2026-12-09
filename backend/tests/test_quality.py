@@ -6,6 +6,9 @@ import pytest
 
 from app import gemini
 from app.quality.check import interpret
+from tests.conftest import bearer
+
+INSPECTOR = bearer("inspector")
 
 GOOD_PHOTO = {"readable": True, "sharpness": 500.0, "brightness": 120.0, "ok": True}
 OPS = {"op-02", "op-05"}
@@ -73,14 +76,14 @@ def test_bad_values_are_clamped_and_unknown_ops_dropped() -> None:
 
 @pytest.fixture
 def fake_gemini(monkeypatch):
-    def fake(contents, schema, system=None):
+    def fake(contents, schema, system=None, model=None):
         fake.calls += 1
         return fake.reply
 
     fake.calls = 0
     fake.reply = _answer(defects=[_defect()])
     monkeypatch.setattr(gemini, "generate_json", fake)
-    monkeypatch.setattr(gemini, "image_part", lambda data, mime: f"<{mime} {len(data)} bytes>")
+    monkeypatch.setattr(gemini, "image_part", lambda data, mime, **k: f"<{mime} {len(data)} bytes>")
     return fake
 
 
@@ -89,6 +92,7 @@ def _post(client, piece: bytes, **form):
         "/quality/check",
         files={"piece": ("piece.png", piece, "image/png"), "golden": ("golden.png", _png(True), "image/png")},
         data={"style_id": "ST-1042", "line_id": "L1", **form},
+        headers=INSPECTOR,
     )
 
 
@@ -98,7 +102,9 @@ def test_endpoint_saves_inspection_and_audit(client, fake_gemini, store) -> None
     body = r.json()
     assert body["result"] == "fail" and body["source"] == "ai"
     assert store.get("inspections", body["id"])["likely_operation_id"] == "op-02"
-    assert any(a["action"] == "quality.check" for a in store.query("audit_log"))
+    entry = next(a for a in store.query("audit_log") if a["action"] == "quality.check")
+    assert entry["by"] == "t-inspector" and entry["confidence"] == 0.9 and entry["model"]
+    assert body["inspector_id"] == "t-inspector"
     listed = client.get("/quality/inspections", params={"line_id": "L1", "limit": 1}).json()
     assert listed[0]["id"] == body["id"]
 
@@ -116,5 +122,19 @@ def test_endpoint_validates_inputs(client, fake_gemini) -> None:
         "/quality/check",
         files={"piece": ("a.txt", b"hello", "text/plain"), "golden": ("g.png", _png(True), "image/png")},
         data={"style_id": "ST-1042", "line_id": "L1"},
+        headers=INSPECTOR,
     )
     assert r.status_code == 415
+
+
+def test_enhance_enlarges_small_photos_and_keeps_proportions():
+    import cv2
+    import numpy as np
+
+    from app.quality.check import enhance
+
+    small = np.full((224, 336, 3), 200, np.uint8)
+    out = enhance(cv2.imencode(".jpg", small)[1].tobytes())
+    img = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR)
+    assert img.shape[:2] == (768, 1152)
+    assert enhance(b"not an image") is None

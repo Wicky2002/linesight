@@ -1,18 +1,22 @@
 """Inline quality endpoint (issue #6).
 
-POST /quality/check   multipart: piece (photo), golden (photo), style_id, line_id
-                      -> saved inspection with pass / fail / check_by_hand
-GET  /quality/inspections?line_id=&date=   recent inspections, newest first
+POST /quality/check   inspectors: multipart piece (photo), golden (photo), style_id, line_id
+                      -> saved inspection with pass / fail / check_by_hand; then runs active
+                      "inspection.completed" workflows in the background (#14)
+GET  /quality/inspections?line_id=&date=   anyone with a role; recent inspections, newest first
 """
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app import audit
+from app.agents import runtime
+from app.auth import AnyRole, Inspectors
+from app.config import settings
 from app.db import factory_today
 from app.gemini import GeminiError
 from app.quality.check import check_piece
@@ -43,7 +47,8 @@ async def quality_check(
     style_id: Annotated[str, Form()],
     line_id: Annotated[str, Form()],
     store: StoreDep,
-    inspector_id: Annotated[str, Form()] = "u-qi",  # from Firebase Auth once #12 lands
+    user: Inspectors,
+    background: BackgroundTasks,
 ) -> dict:
     style = store.get("styles", style_id)
     if not style:
@@ -66,7 +71,7 @@ async def quality_check(
             "style_id": style_id,
             "line_id": line_id,
             "date": factory_today(),
-            "inspector_id": inspector_id,
+            "inspector_id": user.uid,
             "source": "ai",
             **result.model_dump(),
         },
@@ -82,14 +87,20 @@ async def quality_check(
             "defects": len(result.defects),
             "confidence": result.confidence,
             "line_id": line_id,
+            "reasons": result.reasons,
         },
+        model=settings.gemini_model if result.image_quality.get("ok") else None,
+        confidence=result.confidence,
+        by=user.uid,
     )
+    background.add_task(runtime.trigger_event, store, "inspection.completed", inspection["id"], user.uid)
     return inspection
 
 
 @router.get("/inspections")
 def list_inspections(
     store: StoreDep,
+    user: AnyRole,
     line_id: str | None = None,
     date: str | None = None,
     limit: int = 50,

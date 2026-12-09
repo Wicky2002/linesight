@@ -27,8 +27,10 @@ Set line_id only when the request names a line. "Defects above 3%" means defect_
 Tools (the ONLY actions that exist):
 {tools}
 
-Roles: manager, supervisor, quality_inspector, merchandiser, maintenance. "Me" is the manager.
-The buyer is reached through the merchandiser (send_email to merchandiser).
+Roles: manager, supervisor, inspector (quality), engineer, merchandiser, maintenance. "Me" is the manager.
+Emailing or updating the BUYER is supported: it is always send_email with to_role "merchandiser"
+(the merchandiser owns the buyer relationship and the email waits for approval). Never list
+"email the buyer" or "contact the buyer" as unsupported.
 Lines in this factory: {lines}
 
 Rules:
@@ -107,7 +109,8 @@ _OP_TEXT = {">": "above", ">=": "at or above", "<": "below", "<=": "at or below"
 _ROLE_TEXT = {
     "manager": "you (manager)",
     "supervisor": "the line supervisor",
-    "quality_inspector": "the quality inspector",
+    "inspector": "the quality inspector",
+    "engineer": "the industrial engineer",
     "merchandiser": "the merchandiser",
     "maintenance": "maintenance",
 }
