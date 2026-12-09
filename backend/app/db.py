@@ -67,6 +67,10 @@ class Store(Protocol):
     def get(self, collection: str, doc_id: str) -> Doc | None: ...
     def set(self, collection: str, doc_id: str, data: Doc, merge: bool = False) -> Doc: ...
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc: ...
+    def create(self, collection: str, doc_id: str, data: Doc) -> Doc | None:
+        """Write a new document; None if `doc_id` already exists (atomic: one of two callers wins)."""
+        ...
+
     def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
         """Merge `data` only if every field in `expect` still has that value (missing = None).
 
@@ -123,6 +127,15 @@ class MemoryStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def create(self, collection: str, doc_id: str, data: Doc) -> Doc | None:
+        _check(collection)
+        with self._lock:
+            if doc_id in self._data[collection]:
+                return None
+            doc = {**copy.deepcopy(data), "id": doc_id}
+            self._data[collection][doc_id] = doc
+            return copy.deepcopy(doc)
 
     def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
         _check(collection)
@@ -191,6 +204,17 @@ class FirestoreStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def create(self, collection: str, doc_id: str, data: Doc) -> Doc | None:
+        from google.api_core.exceptions import AlreadyExists
+
+        _check(collection)
+        doc = {**data, "id": doc_id}
+        try:
+            self._db.collection(collection).document(doc_id).create(doc)
+        except AlreadyExists:
+            return None
+        return doc
 
     def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
         from google.cloud import firestore

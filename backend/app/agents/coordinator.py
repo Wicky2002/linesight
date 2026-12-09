@@ -47,7 +47,7 @@ When done, reply with one short line."""
 
 INSPECTOR_INSTRUCTION = f"""You are the quality inspector's helper.
 Call check_inspection with the inspection_id. If it says a ticket was opened and hands over to
-the supervisor, call tell_supervisor with its line_id, operation_id, fails, defect and ticket_id.
+the supervisor, call tell_supervisor with its ticket_id.
 {RULES}"""
 
 SUPERVISOR_INSTRUCTION = f"""You are the line supervisor's helper.
@@ -83,29 +83,35 @@ def _check(event: dict[str, Any]) -> str:
     return ROUTES[kind]
 
 
+def _worth_an_agent(store: Store, event: dict[str, Any]) -> bool:
+    """Most pieces pass: don't spend a Gemini call on an inspection that needs nothing."""
+    if event["type"] != "inspection.completed":
+        return True
+    ins = store.get("inspections", event["inspection_id"]) or {}
+    return ins.get("result") == "fail" and bool(ins.get("likely_operation_id"))
+
+
 def run_direct(boxes: dict[str, HelperBox], event: dict[str, Any]) -> dict[str, Any]:
     """The plain helpers. Safe to run after the ADK agent (idempotent)."""
     kind = event["type"]
     if kind == "inspection.completed":
         result = helpers.inspector_on_inspection(boxes["inspector"], event["inspection_id"])
         if result.get("handover") == "supervisor":
-            ticket = boxes["inspector"].store.get("tickets", result["ticket_id"]) or {}
             result["supervisor"] = helpers.supervisor_repeat_defect(
-                boxes["supervisor"],
-                ticket["line_id"],
-                ticket["operation_id"],
-                result["fails_at_step"],
-                ticket["defect_type"],
-                ticket["id"],
+                boxes["supervisor"], result["ticket_id"], boxes["inspector"].run_id
             )
         return result
     if kind == "line.output":
         return helpers.supervisor_output(
             boxes["supervisor"], event["line_id"], int(event["pieces"]), float(event["hours"])
         )
-    day = event.get("day") or factory_today()
-    for call in boxes["merchandiser"].calls:  # the ADK helper already wrote today's draft
-        if call["tool"] == "save_buyer_update" and call["status"] == "draft":
+    day = event["day"]
+    for call in boxes["merchandiser"].calls:  # the ADK helper already wrote this draft
+        if (
+            call["tool"] == "save_buyer_update"
+            and call["status"] == "draft"
+            and (call["args"]["style_id"], call["args"]["day"]) == (event["style_id"], day)
+        ):
             return {"status": "draft", "buyer_update_id": f"bu-{event['style_id']}-{day}", "by": "adk"}
     return helpers.merchandiser_buyer_update(boxes["merchandiser"], event["style_id"], day)
 
@@ -119,9 +125,11 @@ def handle_event(store: Store, event: dict[str, Any], by: str | None = None, eng
         return {"run_id": run_id, "status": "refused", "reason": str(exc)}
     engine = (engine or settings.agent_engine).lower()
     boxes = {name: HelperBox(store, helper=name, run_id=run_id, by=by) for name in helpers.HELPERS}
+    if event["type"] == "buyer_update":
+        event = {**event, "day": event.get("day") or factory_today()}  # one day for the agent and the helper
 
     error = None
-    if engine == "adk":
+    if engine == "adk" and _worth_an_agent(store, event):
         try:
             run_with_adk(boxes, event)
         except Exception as exc:  # LLM down, quota, bad tool call: the plain helpers cover it
@@ -184,17 +192,13 @@ def build_coordinator(boxes: dict[str, HelperBox], model: Any):
             )
         return result
 
-    def tell_supervisor(line_id: str, operation_id: str, fails: int, defect: str, ticket_id: str) -> dict:
-        """Tell the line's supervisor which step keeps failing and that a ticket is open.
+    def tell_supervisor(ticket_id: str) -> dict:
+        """Tell the line's supervisor which step keeps failing. Only for the ticket check_inspection just opened.
 
         Args:
-            line_id: e.g. "L1".
-            operation_id: the failing step, e.g. "op-02".
-            fails: pieces failed at that step today.
-            defect: the defect type, e.g. "skipped_stitches".
-            ticket_id: the maintenance ticket.
+            ticket_id: the ticket_id check_inspection returned.
         """
-        return helpers.supervisor_repeat_defect(supervisor, line_id, operation_id, fails, defect, ticket_id)
+        return helpers.supervisor_repeat_defect(supervisor, ticket_id, inspector.run_id)
 
     def check_output(line_id: str, pieces: int, hours: float) -> dict:
         """Compare pieces made so far with the approved plan's target; alerts the supervisor if behind.
@@ -274,17 +278,16 @@ async def _run(boxes: dict[str, HelperBox], event: dict[str, Any]) -> str:
     model = Gemini(model=settings.gemini_model, client=gemini.new_client())
     runner = InMemoryRunner(agent=build_coordinator(boxes, model), app_name=APP_NAME)
     session = await runner.session_service.create_session(app_name=APP_NAME, user_id="system")
-    payload = {**event}
-    if payload["type"] == "buyer_update":
-        payload.setdefault("day", factory_today())
-    message = types.Content(role="user", parts=[types.Part(text=json.dumps(payload))])
+    message = types.Content(role="user", parts=[types.Part(text=json.dumps(event))])
     final = ""
-    async for ev in runner.run_async(user_id="system", session_id=session.id, new_message=message):
-        if ev.content and ev.content.parts:
-            text = "".join(p.text or "" for p in ev.content.parts if getattr(p, "text", None))
-            if text:
-                final = text
-    await runner.close()
+    try:
+        async for ev in runner.run_async(user_id="system", session_id=session.id, new_message=message):
+            if ev.content and ev.content.parts:
+                text = "".join(p.text or "" for p in ev.content.parts if getattr(p, "text", None))
+                if text:
+                    final = text
+    finally:
+        await runner.close()
     return final
 
 

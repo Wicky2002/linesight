@@ -77,55 +77,55 @@ class HelperBox(ToolBox):
         return result
 
     # --- the helpers' own writes ----------------------------------------------------------
-    def open_ticket(self, line_id: str, operation_id: str, defect_type: str, inspection_ids: list[str]) -> dict:
-        """Open (or add to) today's maintenance ticket for a step on a line. Never two open at once."""
-        args = {"line_id": line_id, "operation_id": operation_id, "defect_type": defect_type}
+    def open_ticket(
+        self, line_id: str, operation_id: str, defect_type: str, inspection_ids: list[str], day: str
+    ) -> dict:
+        """Open (or add to) the maintenance ticket for a step on a line on `day`. Never two open at once."""
+        args = {"line_id": line_id, "operation_id": operation_id, "defect_type": defect_type, "day": day}
         if self.helper != "inspector":
             return self._log("open_ticket", args, {"status": "refused", "reason": "only the inspector helper"})
-        day = factory_today()
-        same = self.store.query("tickets", where=[("line_id", "==", line_id), ("operation_id", "==", operation_id)])
-        today = [t for t in same if t.get("date") == day]
-        current = next((t for t in today if t.get("status") == "open"), None)
-        if current:
-            ids = sorted({*current.get("inspection_ids", []), *inspection_ids})
-            self.store.set("tickets", current["id"], {"inspection_ids": ids, "updated_at": now_iso()}, merge=True)
-            # Opened earlier in this same event (by the ADK agent): still this event's ticket.
-            status = "opened" if current.get("run_id") == self.run_id else "already_open"
-            return self._log("open_ticket", args, {"status": status, "ticket_id": current["id"]})
-
-        # Fixed id per line, step, day and count: two helpers racing write the same ticket.
-        ticket_id = f"tk-{day}-{line_id}-{operation_id}-{len(today) + 1}"
-        op = self.store.get("operations", operation_id) or {}
-        self.store.set(
-            "tickets",
-            ticket_id,
-            {
-                "line_id": line_id,
-                "operation_id": operation_id,
-                "operation": op.get("name", operation_id),
-                "machine": op.get("machine"),
-                "defect_type": defect_type,
-                "inspection_ids": sorted(inspection_ids),
-                "date": day,
-                "status": "open",
-                "opened_by": self.actor,
-                "run_id": self.run_id,
-                "created_at": now_iso(),
-            },
-        )
-        return self._log("open_ticket", args, {"status": "opened", "ticket_id": ticket_id})
+        for _ in range(3):  # a race lost to another run is settled on the next look
+            current = open_ticket_for(self.store, line_id, operation_id, day)
+            if current:
+                ids = sorted({*current.get("inspection_ids", []), *inspection_ids})
+                self.store.set("tickets", current["id"], {"inspection_ids": ids, "updated_at": now_iso()}, merge=True)
+                # Opened earlier in this same event (by the ADK agent): still this event's ticket.
+                status = "opened" if current.get("run_id") == self.run_id else "already_open"
+                return self._log("open_ticket", args, {"status": status, "ticket_id": current["id"]})
+            n = len(tickets_for(self.store, line_id, operation_id, day)) + 1
+            op = self.store.get("operations", operation_id) or {}
+            created = self.store.create(
+                "tickets",
+                f"tk-{day}-{line_id}-{operation_id}-{n}",
+                {
+                    "line_id": line_id,
+                    "operation_id": operation_id,
+                    "operation": op.get("name", operation_id),
+                    "machine": op.get("machine"),
+                    "defect_type": defect_type,
+                    "inspection_ids": sorted(inspection_ids),
+                    "date": day,
+                    "status": "open",
+                    "opened_by": self.actor,
+                    "run_id": self.run_id,
+                    "created_at": now_iso(),
+                },
+            )
+            if created:  # only the run that created it alerts anyone
+                return self._log("open_ticket", args, {"status": "opened", "ticket_id": created["id"]})
+        return self._log("open_ticket", args, {"status": "refused", "reason": "could not open the ticket"})
 
     def save_buyer_update(self, style_id: str, day: str, subject: str, body: str) -> dict:
         """Save the buyer update as a draft for the merchandiser. It is never sent from here."""
         args = {"style_id": style_id, "day": day, "subject": subject[:120]}
         if self.helper != "merchandiser":
             return self._log("save_buyer_update", args, {"status": "refused", "reason": "only the merchandiser helper"})
-        style = self.store.get("styles", style_id) or {}
+        style = self.store.get("styles", style_id)
+        if not style:
+            return self._log("save_buyer_update", args, {"status": "refused", "reason": f"no style '{style_id}'"})
         doc_id = f"bu-{style_id}-{day}"
-        existing = self.store.get("buyer_updates", doc_id)
-        if existing and existing.get("status") != "draft":
-            return self._log("save_buyer_update", args, {"status": "refused", "reason": "already sent by a person"})
-        self.store.set(
+        text = {"subject": subject.strip()[:120], "body": body.strip()[:3000], "drafted_by": self.actor}
+        saved = self.store.create(
             "buyer_updates",
             doc_id,
             {
@@ -133,21 +133,31 @@ class HelperBox(ToolBox):
                 "buyer": style.get("buyer"),
                 "merchandiser_id": style.get("merchandiser_id"),
                 "date": day,
-                "subject": subject.strip()[:120],
-                "body": body.strip()[:3000],
+                **text,
                 "status": "draft",
-                "drafted_by": self.actor,
-                "created_at": (existing or {}).get("created_at") or now_iso(),
+                "gmail_draft": False,
+                "created_at": now_iso(),
                 "updated_at": now_iso(),
             },
-            merge=True,
-        )
-        gmail = save_gmail_draft(subject, body)
-        if gmail:
+        ) or self.store.update_if("buyer_updates", doc_id, {"status": "draft"}, {**text, "updated_at": now_iso()})
+        if not saved:  # the merchandiser already sent it: leave what they sent alone
+            return self._log("save_buyer_update", args, {"status": "refused", "reason": "already sent by a person"})
+        gmail = bool(saved.get("gmail_draft"))
+        if not gmail and save_gmail_draft(text["subject"], text["body"]):  # one Gmail draft per update
+            gmail = True
             self.store.set("buyer_updates", doc_id, {"gmail_draft": True}, merge=True)
         return self._log(
             "save_buyer_update", args, {"status": "draft", "buyer_update_id": doc_id, "gmail_draft": gmail}
         )
+
+
+def tickets_for(store: Store, line_id: str, operation_id: str, day: str) -> list[Doc]:
+    same = store.query("tickets", where=[("line_id", "==", line_id), ("operation_id", "==", operation_id)])
+    return [t for t in same if t.get("date") == day]
+
+
+def open_ticket_for(store: Store, line_id: str, operation_id: str, day: str) -> Doc | None:
+    return next((t for t in tickets_for(store, line_id, operation_id, day) if t.get("status") == "open"), None)
 
 
 def save_gmail_draft(subject: str, body: str) -> bool:
@@ -195,16 +205,21 @@ def inspector_on_inspection(box: HelperBox, inspection_id: str) -> dict[str, Any
     op_id, line_id = ins.get("likely_operation_id"), ins["line_id"]
     if ins.get("result") != "fail" or not op_id:
         return {"outcome": "nothing_to_do"}
+    day = ins["date"]
+    # Fails already handled by a ticket that maintenance closed don't count again.
+    handled = {
+        i for t in tickets_for(store, line_id, op_id, day) if t.get("status") == "closed" for i in t["inspection_ids"]
+    }
     same_step = [
         i
-        for i in store.query("inspections", where=[("line_id", "==", line_id), ("date", "==", ins["date"])])
-        if i.get("result") == "fail" and i.get("likely_operation_id") == op_id
+        for i in store.query("inspections", where=[("line_id", "==", line_id), ("date", "==", day)])
+        if i.get("result") == "fail" and i.get("likely_operation_id") == op_id and i["id"] not in handled
     ]
     if len(same_step) < REPEAT_FAILS:
         return {"outcome": "watching", "fails_at_step": len(same_step)}
 
     defect = Counter(_defect_type(i) for i in same_step).most_common(1)[0][0]
-    ticket = box.open_ticket(line_id, op_id, defect, [i["id"] for i in same_step])
+    ticket = box.open_ticket(line_id, op_id, defect, [i["id"] for i in same_step], day)
     result = {"outcome": "ticket", "ticket_id": ticket.get("ticket_id"), "fails_at_step": len(same_step)}
     if ticket["status"] != "opened":
         return result  # already open: maintenance and the supervisor know
@@ -213,7 +228,7 @@ def inspector_on_inspection(box: HelperBox, inspection_id: str) -> dict[str, Any
     box.send_alert(
         "maintenance",
         f"Ticket {ticket['ticket_id']}: please check the machine at {_op_name(store, op_id)}{machine} on {line}. "
-        f"{len(same_step)} pieces failed there today for {defect.replace('_', ' ')}.",
+        f"{len(same_step)} pieces failed there {_when(day)} for {defect.replace('_', ' ')}.",
         line_id,
         "chat",
     )
@@ -221,15 +236,24 @@ def inspector_on_inspection(box: HelperBox, inspection_id: str) -> dict[str, Any
     return result
 
 
-def supervisor_repeat_defect(
-    box: HelperBox, line_id: str, operation_id: str, fails: int, defect: str, ticket_id: str
-) -> dict:
+def _when(day: str) -> str:
+    return "today" if day == factory_today() else f"on {day}"
+
+
+def supervisor_repeat_defect(box: HelperBox, ticket_id: str, run_id: str) -> dict:
+    """Tell the line's supervisor about a ticket opened in this event. Everything comes from the ticket."""
+    ticket = box.store.get("tickets", ticket_id)
+    if not ticket or ticket.get("run_id") != run_id or ticket.get("status") != "open":
+        return box._log(
+            "send_alert", {"ticket_id": ticket_id}, {"status": "refused", "reason": "not this event's ticket"}
+        )
+    line, step = _line_name(box.store, ticket["line_id"]), _op_name(box.store, ticket["operation_id"])
     text = (
-        f"{_line_name(box.store, line_id)}: {fails} pieces failed today for {defect.replace('_', ' ')} at "
-        f"{_op_name(box.store, operation_id)}. Maintenance ticket {ticket_id} is open; please check that step "
-        "before the next batch."
+        f"{line}: {len(ticket['inspection_ids'])} pieces failed {_when(ticket['date'])} "
+        f"for {ticket['defect_type'].replace('_', ' ')} at {step}. "
+        f"Maintenance ticket {ticket_id} is open; please check that step before the next batch."
     )
-    return box.send_alert("supervisor", text, line_id, "chat")
+    return box.send_alert("supervisor", text, ticket["line_id"], "chat")
 
 
 def _approved_plan(store: Store, line_id: str) -> Doc | None:
