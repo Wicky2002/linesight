@@ -47,6 +47,39 @@ def new_client():
     return genai.Client(api_key=settings.gemini_api_key, http_options=http_options)
 
 
+def live_token(model: str, minutes: int = 15) -> str:
+    """A one-use ephemeral token for a browser Gemini Live session, locked to `model`.
+
+    The real API key never leaves the server. The browser must start the session within a minute.
+    """
+    if not settings.gemini_api_key:
+        raise GeminiError("GEMINI_API_KEY is not set. Copy .env.example to .env and add your key.")
+    from datetime import UTC, datetime, timedelta
+
+    from google import genai
+
+    now = datetime.now(UTC)
+    http_options: dict = {"api_version": "v1alpha"}
+    if settings.gemini_force_ipv4:
+        import httpx
+
+        http_options["client_args"] = {"transport": httpx.HTTPTransport(local_address="0.0.0.0")}
+    client = genai.Client(api_key=settings.gemini_api_key, http_options=http_options)
+    try:
+        token = client.auth_tokens.create(
+            config={
+                "uses": 1,
+                "expire_time": now + timedelta(minutes=minutes),
+                "new_session_expire_time": now + timedelta(minutes=1),
+                "live_connect_constraints": {"model": model},
+                "http_options": {"api_version": "v1alpha"},
+            }
+        )
+    except Exception as exc:
+        raise GeminiError(f"Could not start a Gemini Live session: {exc}") from exc
+    return token.name
+
+
 def image_part(data: bytes, mime_type: str, high_res: bool = False):
     from google.genai import types
 
