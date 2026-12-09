@@ -127,7 +127,21 @@ Written by `POST /quality/check`. The seed writes yesterday's.
 | reasons | string[] | why a person should look |
 | image_quality | map | `{readable, sharpness, brightness, ok}` from the local OpenCV check |
 | inspector_id | string | → users |
-| source | string | `ai` · `seed` · `manual` |
+| source | string | `ai` · `seed` · `manual` · `voice` · `offline` |
+| screened_by | string | `anomaly` (the style's anomaly model said normal, Gemini skipped) · `gemini` · `anomaly+gemini` |
+| anomaly | map | `{score, threshold, flagged, heatmap (flat, rows×cols), grid:[rows, cols], box_2d}` from the style's anomaly model |
+| gemini | map | Gemini's own answer, kept apart so the two can be scored: `{result, defect_types}` |
+| gemini_zoomed_to | int[4] \| null | the flagged region (0–1000) sent to Gemini at full resolution |
+| review | map | the inspector's correction: `{agree, true_result, true_defects, note, by, at}`; feeds `GET /quality/scores` |
+
+### anomaly_models
+One per style and view (`<style_id>:<view>`). Trained from good photos only (`POST /quality/models`).
+| field | type | notes |
+|---|---|---|
+| style_id, view | string | |
+| bank | number[] | the coreset of normalised patch features, flat (Firestore has no nested arrays) |
+| dims, mean, std, threshold, patch, stride, size | number(s) | how to rebuild the features; threshold = 1.25 × the worst held-out good score |
+| trained_on, created_at, by | | |
 
 ### batches (#9)
 | field | type | notes |
@@ -139,7 +153,10 @@ Written by `POST /quality/check`. The seed writes yesterday's.
 | sample_size | int | garments measured before the batch gets a status (style `batch_sample_size`, default 5) |
 | pass_rate | number | 0–1 |
 | failed_points | array | `{point, spec_cm, tolerance_cm, worst_cm}`: the worst garment per point |
-| status | string | `measuring` (sample not complete) · `pass` · `fail` (below the style's `batch_pass_threshold`) |
+| status | string | `measuring` (sample not complete) · `pass` · `fail` (below the style's `batch_pass_threshold`, or the AQL plan rejects the lot) |
+| lot | int \| null | lot size when the batch is judged by ISO 2859-1 AQL (level II, single, normal); fixed once measuring starts |
+| aql | map | `{letter, sample_size, major:{aql, accept, reject}, minor:{…}, verdict, more_to_check, message}` |
+| majors, minors | int | garments with a major / minor fault (out by more than half the tolerance, or a visual defect = major) |
 | ship_decision | string | `ship` · `hold` · `pending`; `decided_by`, `decided_at`, `decision_note` once decided |
 | measured_at, created_at | string | |
 
@@ -150,7 +167,9 @@ One garment photo on the mat. The photo itself is not stored.
 | id | string | `ms_…` |
 | batch_id, style_id, line_id, size, date | string | |
 | result | string | `pass` · `fail` · `check_by_hand` |
-| measurements | array | `{point, value_cm, spec_cm, tolerance_cm, diff_cm, result, confidence, points}`; `points` = two `[y, x]` on 0–1000 of the corrected mat image |
+| measurements | array | `{point, value_cm, spec_cm, tolerance_cm, diff_cm, result, confidence, points, uncertainty_cm, snapped, gemini_cm, too_close}`; `points` = two `[y, x]` on 0–1000 of the corrected mat image. `uncertainty_cm` is U at k=2; `too_close` = value ± U crosses a limit, so it is checked by hand |
+| severity | string | `none` · `minor` · `major` (for AQL) |
+| visual_defect | bool | the inspector ticked a visual fault |
 | markers_found, mat_quality, scale_px_per_cm | number | from the ArUco mat correction |
 | check_by_hand, reasons | bool, array | why it needs a person |
 | model, inspector_id, created_at | string | |
