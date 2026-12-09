@@ -22,12 +22,12 @@ from app.line_planning.explain import explain  # noqa: E402
 
 
 def show(title: str, plan: Plan, names: dict[str, str]) -> None:
-    speed = f"{plan.cycle_time_min:.2f} min/piece, {plan.pieces_per_hour:.0f}/hour"
+    speed = f"{plan.cycle_time_min:.3f} min/piece, {plan.pieces_per_hour:.0f}/hour"
     print(f"{title}: {speed}, efficiency {plan.efficiency:.0%}")
     for s in plan.assignments:
         marker = "  ← slowest" if s.station == plan.bottleneck_station else ""
         jobs = ", ".join(names[o] for o in s.operation_ids)
-        print(f"  station {s.station}: {s.load_min:.2f} min  ({s.workers} × person) {jobs}{marker}")
+        print(f"  station {s.station}: {s.load_min:.3f} min  ({s.workers} × person) {jobs}{marker}")
 
 
 def main() -> int:
