@@ -123,6 +123,8 @@ Written by `POST /quality/check`. The seed writes yesterday's.
 | status | string | `draft` → `active` · `paused` (#14, #22) |
 | created_by | string | → users |
 | created_at, updated_at | string | |
+| activated_at | string | last switched on; a scheduled workflow first runs after this (#16) |
+| last_scheduled_slot | string | the scheduled run already done, e.g. `2026-12-09T08:00+05:30` (#16) |
 
 Workflow JSON (`backend/app/workflows/schema.py` is the source of truth):
 
@@ -186,7 +188,11 @@ Written by the workflow agent's `send_alert` tool (and by approved `send_email`)
 | body | string | ≤ 500 characters |
 | line_id | string \| null | |
 | run_id, workflow_id, approval_id | string \| null | where it came from |
-| status | string | `queued` → `sent` · `failed` |
+| status | string | `queued` → `sending` → `sent` · `failed` (see [alerts.md](alerts.md)) |
+| attempts | int | tries so far, at most 3 |
+| error | string \| null | why the last try failed |
+| sent_at, sent_to | string | when, and the email address it went to (email only) |
+| claimed_at | string | when a run started sending it |
 | created_at | string | |
 
 ### audit_log (#17)

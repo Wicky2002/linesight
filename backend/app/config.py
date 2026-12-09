@@ -42,6 +42,20 @@ class Settings:
     max_runs_per_day: int = field(default_factory=lambda: int(os.getenv("WORKFLOW_MAX_RUNS_PER_DAY", "20")))
     max_messages_per_run: int = field(default_factory=lambda: int(os.getenv("WORKFLOW_MAX_MESSAGES_PER_RUN", "5")))
 
+    # Alerts (#16). Secrets live only in .env. A channel with no settings is simply off:
+    # its messages stay queued until it is set up.
+    google_chat_webhook_url: str = field(default_factory=lambda: os.getenv("GOOGLE_CHAT_WEBHOOK_URL", "").strip())
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", "smtp.gmail.com").strip())
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT") or "587"))
+    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", "").strip())
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", "").replace(" ", ""))
+    # Every email alert goes here instead of the person's own address (e.g. the team's demo inbox).
+    alert_email_to: str = field(default_factory=lambda: os.getenv("ALERT_EMAIL_TO", "").strip())
+    # Cloud Scheduler sends this in X-Scheduler-Token when it calls POST /workflows/run-due.
+    scheduler_token: str = field(default_factory=lambda: os.getenv("SCHEDULER_TOKEN", "").strip())
+    # Seconds between in-process run-due checks; 0 = off (use Cloud Scheduler instead).
+    scheduler_interval_s: int = field(default_factory=lambda: int(os.getenv("SCHEDULER_INTERVAL_S") or "0"))
+
 
 settings = Settings()
 

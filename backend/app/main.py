@@ -4,19 +4,53 @@ Each module (time study, line planning, quality, measurement, workflows) adds it
 own router under app/routers/ and is included here.
 """
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.alerts.schedule import run_due
 from app.config import settings
+from app.db import get_store
 from app.routers import approvals, audit, auth, quality, workflows
 
-app = FastAPI(title="LineSight API", version=__version__)
+log = logging.getLogger("uvicorn.error")
+
+
+async def _scheduler_loop(interval_s: float) -> None:
+    """In-process timer for local demos (SCHEDULER_INTERVAL_S). Use Cloud Scheduler when deployed:
+    with several instances each would run this loop."""
+    while True:
+        await asyncio.sleep(interval_s)
+        try:
+            result = await run_in_threadpool(run_due, get_store())
+            if result["runs"] or result["delivery"]["sent"] or result["delivery"]["failed"]:
+                log.info("scheduler: %s run(s), delivery %s", len(result["runs"]), result["delivery"])
+        except Exception:
+            log.exception("scheduler check failed")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = None
+    if settings.scheduler_interval_s > 0:
+        log.info("Checking for due workflows every %ss", settings.scheduler_interval_s)
+        task = asyncio.create_task(_scheduler_loop(settings.scheduler_interval_s))
+    yield
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="LineSight API", version=__version__, lifespan=lifespan)
 
 if settings.auth_mode == "dev":
-    logging.getLogger("uvicorn.error").warning(
+    log.warning(
         "AUTH_MODE=dev: X-Dev-User headers are accepted without a token. Never use this outside your own machine."
     )
 
