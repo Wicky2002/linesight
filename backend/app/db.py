@@ -38,6 +38,8 @@ COLLECTIONS = (
     "workflow_runs",
     "approvals",
     "messages",
+    "tickets",
+    "buyer_updates",
     "audit_log",
 )
 
