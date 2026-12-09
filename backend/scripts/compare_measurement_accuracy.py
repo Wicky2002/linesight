@@ -1,9 +1,10 @@
-"""Compare LineSight measurements to tape.csv and optionally write docs/results.md.
+"""Compare LineSight measurements with tape measurements (#10) and optionally write the results page.
 
 Usage (from repo root, backend venv active):
 
-    python backend/scripts/compare_measurement_accuracy.py
-    python backend/scripts/compare_measurement_accuracy.py --write-docs
+    python backend/scripts/compare_measurement_accuracy.py               # real data in samples/photos/
+    python backend/scripts/compare_measurement_accuracy.py --write-docs  # also docs/results/measurement.md
+    python backend/scripts/compare_measurement_accuracy.py --example     # made-up example files (format check)
 """
 
 from __future__ import annotations
@@ -18,7 +19,12 @@ if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 
 from app.measurement.accuracy import (  # noqa: E402
+    DEFAULT_LINESIGHT_JSON,
+    DEFAULT_TAPE_CSV,
+    EXAMPLE_LINESIGHT_JSON,
+    EXAMPLE_TAPE_CSV,
     compare_to_tape,
+    is_example_source,
     load_linesight_json,
     load_tape_csv,
     write_results_md,
@@ -27,38 +33,40 @@ from app.measurement.accuracy import (  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tape", type=Path, default=None, help="Path to tape.csv")
-    parser.add_argument("--linesight", type=Path, default=None, help="Path to LineSight JSON")
-    parser.add_argument("--write-docs", action="store_true", help="Write docs/results.md")
-    parser.add_argument("--json", action="store_true", help="Print full JSON report")
+    parser.add_argument("--tape", type=Path, default=None, help="Path to the tape CSV")
+    parser.add_argument("--linesight", type=Path, default=None, help="Path to the LineSight JSON")
+    parser.add_argument("--example", action="store_true", help="Use the made-up example files")
+    parser.add_argument("--write-docs", action="store_true", help="Write docs/results/measurement.md")
+    parser.add_argument("--json", action="store_true", help="Print the full JSON report")
     args = parser.parse_args()
 
-    tape = load_tape_csv(args.tape)
-    linesight = load_linesight_json(args.linesight)
-    report = compare_to_tape(tape, linesight)
+    tape_path = args.tape or (EXAMPLE_TAPE_CSV if args.example else DEFAULT_TAPE_CSV)
+    ls_path = args.linesight or (EXAMPLE_LINESIGHT_JSON if args.example else DEFAULT_LINESIGHT_JSON)
+    for path in (tape_path, ls_path):
+        if not path.exists():
+            print(f"{path} does not exist yet. See samples/photos/README.md, or try --example.", file=sys.stderr)
+            return 2
 
+    example = is_example_source(ls_path)
+    report = compare_to_tape(load_tape_csv(tape_path), load_linesight_json(ls_path), is_example=example)
+    if example:
+        print("EXAMPLE DATA, NOT MEASURED: these numbers are made up.")
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
         print(report.message)
-        print("Per-point MAE (cm):")
         for name, mae in report.mean_abs_error_by_point.items():
-            print(f"  {name}: {mae:.2f}")
+            print(f"  {name}: {mae:.2f} cm")
         if report.faulty:
-            print(
-                "Faulty demo:",
-                f"spec={report.faulty['spec_status']}",
-                f"failed={report.faulty['failed_measurements']}",
-                f"stain={report.faulty['stain_detected']}",
-                f"ok={report.faulty['fails_for_right_reasons']}",
-            )
+            f = report.faulty
+            failed = f["failed_measurements"]
+            print(f"Faulty demo: spec={f['spec_status']} failed={failed} ok={f['fails_for_right_reasons']}")
 
     if args.write_docs:
-        path = write_results_md(report)
-        print(f"Wrote {path}")
+        print(f"Wrote {write_results_md(report)}")
 
     if report.faulty and not report.faulty.get("fails_for_right_reasons"):
-        print("WARNING: faulty demo did not fail for the expected reasons", file=sys.stderr)
+        print("WARNING: the faulty demo garment did not fail for the expected reason", file=sys.stderr)
         return 1
     return 0
 

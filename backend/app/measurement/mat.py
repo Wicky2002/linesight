@@ -2,6 +2,11 @@
 
 Four DICT_4X4_50 markers at known positions turn a phone photo into a top-down
 ruler. Fewer than three markers → status ``check_by_hand``.
+
+The default mat is four A4 sheets, one marker each, taped at the corners of a
+100 × 90 cm rectangle on the table (``samples/mat/mat.pdf``). A flat garment fits inside
+it (a size L polo is about 57 × 74 cm), and the photo is corrected to the whole
+rectangle, not just one sheet. "paper" in the field names below means that rectangle.
 """
 
 from __future__ import annotations
@@ -18,8 +23,10 @@ Status = Literal["ok", "check_by_hand"]
 
 ARUCO_DICT_NAME = "DICT_4X4_50"
 MIN_MARKERS = 3
-DEFAULT_PX_PER_CM = 20.0
+# 10 px per cm: 1 px = 1 mm on the corrected image (1000 × 900 px for the default mat).
+DEFAULT_PX_PER_CM = 10.0
 REFERENCE_LENGTH_CM = 20.0
+A4_WIDTH_CM, A4_HEIGHT_CM = 21.0, 29.7
 
 
 @dataclass(frozen=True)
@@ -96,7 +103,46 @@ def _a3_landscape_layout() -> MatLayout:
     )
 
 
-DEFAULT_LAYOUT = _a3_landscape_layout()
+def _corner_sheets_layout(width_cm: float = 100.0, height_cm: float = 90.0) -> MatLayout:
+    """Four A4 portrait sheets at the corners of a width × height rectangle, one 12 cm marker each.
+
+    Each marker sits 1 cm in from its sheet's outer corner. The 20 cm reference line is
+    printed on the top-left sheet, under its marker.
+    """
+    marker = 12.0
+    inset = 1.0
+    origins = {
+        0: (inset, inset),  # top-left sheet
+        1: (width_cm - inset - marker, inset),  # top-right sheet
+        2: (width_cm - inset - marker, height_cm - inset - marker),  # bottom-right sheet
+        3: (inset, height_cm - inset - marker),  # bottom-left sheet
+    }
+    ref_y = inset + marker + 3.0
+    ref_x0 = (A4_WIDTH_CM - REFERENCE_LENGTH_CM) / 2.0
+    return MatLayout(
+        paper_width_cm=width_cm,
+        paper_height_cm=height_cm,
+        marker_size_cm=marker,
+        marker_ids=(0, 1, 2, 3),
+        marker_origins_cm=origins,
+        reference_line_cm=((ref_x0, ref_y), (ref_x0 + REFERENCE_LENGTH_CM, ref_y)),
+    )
+
+
+# The single A3 sheet from the first version: too small for a whole garment, kept for small parts.
+A3_LAYOUT = _a3_landscape_layout()
+DEFAULT_LAYOUT = _corner_sheets_layout()
+
+
+def sheet_regions_cm(layout: MatLayout = DEFAULT_LAYOUT) -> dict[int, tuple[float, float, float, float]]:
+    """marker id → (x0, y0, x1, y1) of the A4 sheet that carries it, in mat centimetres."""
+    w, h = layout.paper_width_cm, layout.paper_height_cm
+    return {
+        0: (0.0, 0.0, A4_WIDTH_CM, A4_HEIGHT_CM),
+        1: (w - A4_WIDTH_CM, 0.0, w, A4_HEIGHT_CM),
+        2: (w - A4_WIDTH_CM, h - A4_HEIGHT_CM, w, h),
+        3: (0.0, h - A4_HEIGHT_CM, A4_WIDTH_CM, h),
+    }
 
 
 @dataclass
@@ -223,7 +269,7 @@ def _quality_score(n_markers: int, reproj_err: float, area_ratio: float) -> floa
     elif reproj_err < 5.0:
         score += 0.1
 
-    # ~20° perspective still keeps marker area ratios modest on an A3 mat
+    # ~20° perspective keeps marker area ratios modest; a steep angle makes far markers much smaller
     if area_ratio <= 1.35:
         score += 0.1
     elif area_ratio > 2.2:

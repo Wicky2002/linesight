@@ -39,7 +39,7 @@ def _warp_tilt(image: np.ndarray, tilt_deg: float = 18.0) -> np.ndarray:
 
 @pytest.fixture(scope="module")
 def clean_mat() -> np.ndarray:
-    return render_mat_bgr(DEFAULT_LAYOUT, dpi=150)
+    return render_mat_bgr(DEFAULT_LAYOUT, dpi=40)
 
 
 @pytest.fixture(scope="module")

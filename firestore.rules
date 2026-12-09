@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// LineSight Firestore rules.
+// All writes go through the FastAPI backend (Firebase Admin SDK bypasses these rules),
+// so the web app can only read. Roles come from the `role` custom claim set by
+// backend/scripts/set_role.py (issue #12):
+//   admin, manager, engineer, inspector, supervisor, merchandiser, maintenance.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(roles) {
+      return signedIn() && request.auth.token.role in roles;
+    }
+
+    function anyRole() {
+      return hasRole(['admin', 'manager', 'engineer', 'inspector', 'supervisor', 'merchandiser', 'maintenance']);
+    }
+
+    // People can read their own profile; managers and admins can read everyone's.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || hasRole(['admin', 'manager']));
+      allow write: if false;
+    }
+
+    // The audit log is for managers and admins only.
+    match /audit_log/{id} {
+      allow read: if hasRole(['admin', 'manager']);
+      allow write: if false;
+    }
+
+    // Workflows and their runs: managers, admins and supervisors.
+    match /workflows/{id} {
+      allow read: if hasRole(['admin', 'manager', 'supervisor']);
+      allow write: if false;
+    }
+    match /workflow_runs/{id} {
+      allow read: if hasRole(['admin', 'manager', 'supervisor']);
+      allow write: if false;
+    }
+
+    // Approvals: anyone with a role can see them; deciding goes through the backend.
+    match /approvals/{id} {
+      allow read: if anyRole();
+      allow write: if false;
+    }
+
+    // Outgoing messages: only the person they are for, plus managers and admins.
+    match /messages/{id} {
+      allow read: if hasRole(['admin', 'manager'])
+        || (signedIn() && resource.data.to_user_id == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Shop-floor data: anyone with a role can read.
+    match /{collection}/{id} {
+      allow read: if anyRole()
+        && collection in ['lines', 'styles', 'operations', 'time_studies', 'line_plans', 'inspections', 'batches'];
+      allow write: if false;
+    }
+  }
+}

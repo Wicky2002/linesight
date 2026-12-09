@@ -1,141 +1,299 @@
-"""Measurement HTTP API: spec check + batch ship/hold."""
+"""Final measurement and batches (issues #7–#9).
+
+POST /measurement/check            inspectors: one garment photo on the mat → cm per point → spec check;
+                                   adds the garment to its batch and, once the batch's sample is
+                                   complete, runs "batch.measured" workflows in the background
+GET  /measurement/{id}             any role
+GET  /batches?date=&line_id=       any role
+GET  /batches/{id}                 any role
+POST /batches/{id}/decision        managers and merchandisers: {"ship_decision": "ship" | "hold"}
+
+The photo is not stored; the corrected mat image with the points drawn comes back once,
+as a data URL. Size charts come from the style document (`size_chart`, `tolerance_cm`).
+"""
 
 from __future__ import annotations
 
-import uuid
-from typing import Annotated, Any
+import base64
+from typing import Annotated, Any, Literal
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 
-from app.measurement.batch import run_batch_check
+from app import audit
+from app.agents import runtime
+from app.auth import AnyRole, Inspectors, User, require
+from app.db import Doc, Store, factory_today, now_iso
 from app.measurement.points import measure_garment
-from app.measurement.spec import load_size_chart
-from app.measurement.store import get_batch
-from app.quality.check import check_defects
+from app.measurement.spec import SizeChart, check_garment
+from app.routers import StoreDep
 
 router = APIRouter(tags=["measurement"])
 
-
-class GarmentMeasurementIn(BaseModel):
-    garment_id: str | None = None
-    measurements: dict[str, float | None] = Field(default_factory=dict)
-    source_status: dict[str, str] = Field(default_factory=dict)
-    defects: dict[str, Any] | None = None
+MAX_BYTES = 15 * 1024 * 1024
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+DEFAULT_SAMPLE_SIZE = 5  # garments measured per batch before it gets a pass/fail
+Deciders = Annotated[User, Depends(require("manager", "merchandiser"))]
 
 
-class BatchCheckIn(BaseModel):
-    style_id: str | None = None
-    size: str | None = None
-    batch_id: str | None = None
-    chart_path: str | None = None
-    ship_pass_rate_threshold: float | None = None
-    garments: list[GarmentMeasurementIn]
-
-
-def _decode_upload(data: bytes) -> np.ndarray:
-    arr = np.frombuffer(data, dtype=np.uint8)
-    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+async def _read_photo(f: UploadFile) -> np.ndarray:
+    if (f.content_type or "").lower() not in IMAGE_TYPES:
+        raise HTTPException(415, detail={"message": "The photo must be a JPEG, PNG or WebP image"})
+    data = await f.read(MAX_BYTES + 1)
+    if not data:
+        raise HTTPException(400, detail={"message": "The photo is empty"})
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, detail={"message": "The photo is over 15 MB"})
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise HTTPException(status_code=400, detail="Could not decode uploaded image")
+        raise HTTPException(400, detail={"message": "Could not read the photo"})
     return image
 
 
-@router.post("/measurement/check")
-async def measurement_check(body: BatchCheckIn) -> dict[str, Any]:
-    """Spec-check a batch of (pre-measured) garments and save the batch."""
-    chart = load_size_chart(body.chart_path)
-    if body.style_id and body.style_id != chart.style_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"style_id {body.style_id!r} does not match chart {chart.style_id!r}",
-        )
-    if not body.garments:
-        raise HTTPException(status_code=400, detail="garments must not be empty")
-
-    result = run_batch_check(
-        garments=[g.model_dump() for g in body.garments],
-        chart=chart,
-        batch_id=body.batch_id,
-        ship_pass_rate_threshold=body.ship_pass_rate_threshold,
-        persist=True,
-    )
-    return result.to_dict()
+def _data_url(image_bgr: np.ndarray | None) -> str | None:
+    if image_bgr is None:
+        return None
+    ok, buf = cv2.imencode(".jpg", image_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode() if ok else None
 
 
-@router.post("/measurement/check-photos")
-async def measurement_check_photos(
-    files: Annotated[list[UploadFile], File()],
-    style_id: Annotated[str | None, Form()] = None,
-    batch_id: Annotated[str | None, Form()] = None,
-    chart_path: Annotated[str | None, Form()] = None,
-    ship_pass_rate_threshold: Annotated[float | None, Form()] = None,
-) -> dict[str, Any]:
-    """Run mat + points-of-measure + spec check on uploaded photos.
-
-    Requires ``GEMINI_API_KEY`` for live landmark detection. Prefer
-    ``POST /measurement/check`` with numeric measurements for CI / demos without Gemini.
-    """
-    if not files:
-        raise HTTPException(status_code=400, detail="At least one image is required")
-
-    chart = load_size_chart(chart_path)
-    if style_id and style_id != chart.style_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"style_id {style_id!r} does not match chart {chart.style_id!r}",
-        )
-
-    batch_id = batch_id or str(uuid.uuid4())
-    garments: list[dict[str, Any]] = []
-
-    for index, upload in enumerate(files):
-        data = await upload.read()
-        image = _decode_upload(data)
-        measured = measure_garment(image)
-        defects = check_defects(image, style_id=chart.style_id).to_dict()
-
-        lengths: dict[str, float | None] = {}
-        source_status: dict[str, str] = {}
-        if measured.points is not None:
-            for m in measured.points.measurements:
-                lengths[m.name] = m.length_cm
-                source_status[m.name] = m.status
-        else:
-            for name in chart.measurements:
-                lengths[name] = None
-                source_status[name] = "check_by_hand"
-
-        garments.append(
+def _add_to_batch(
+    store: Store,
+    batch_id: str,
+    style_id: str,
+    line_id: str,
+    size: str,
+    threshold: float,
+    sample_size: int,
+    garment: dict[str, Any],
+) -> Doc:
+    """Add one checked garment to its batch. Retries if another check updated the batch at the same moment."""
+    for _ in range(5):
+        batch = store.get("batches", batch_id)
+        if batch is None:
+            batch = store.set(
+                "batches",
+                batch_id,
+                {
+                    "style_id": style_id,
+                    "line_id": line_id,
+                    "size": size,
+                    "date": factory_today(),
+                    "pieces_measured": 0,
+                    "pieces_passed": 0,
+                    "pieces_check_by_hand": 0,
+                    "sample_size": sample_size,
+                    "pass_rate": 0.0,
+                    "failed_points": [],
+                    "status": "measuring",
+                    "ship_decision": "pending",
+                    "measured_at": None,
+                    "created_at": now_iso(),
+                },
+            )
+        if (batch.get("style_id"), batch.get("size")) != (style_id, size):
+            have = f"{batch.get('style_id')} size {batch.get('size')}"
+            raise HTTPException(409, detail={"message": f"Batch {batch_id} is {have}, not {style_id} size {size}"})
+        measured = int(batch.get("pieces_measured", 0)) + 1
+        passed = int(batch.get("pieces_passed", 0)) + (garment["result"] == "pass")
+        by_hand = int(batch.get("pieces_check_by_hand", 0)) + (garment["result"] == "check_by_hand")
+        failed = {f["point"]: dict(f) for f in batch.get("failed_points") or []}
+        for m in garment["measurements"]:
+            if m["result"] != "fail":
+                continue
+            worst = failed.get(m["point"])
+            if worst is None or abs(m["value_cm"] - m["spec_cm"]) > abs(worst["worst_cm"] - worst["spec_cm"]):
+                failed[m["point"]] = {
+                    "point": m["point"],
+                    "spec_cm": m["spec_cm"],
+                    "tolerance_cm": m["tolerance_cm"],
+                    "worst_cm": m["value_cm"],
+                }
+        pass_rate = round(passed / measured, 3)
+        sample = int(batch.get("sample_size") or sample_size)
+        # Pieces sent to a hand check count as not passed until someone measures them.
+        status = "measuring" if measured < sample else ("pass" if pass_rate >= threshold else "fail")
+        updated = store.update_if(
+            "batches",
+            batch_id,
+            {"pieces_measured": batch.get("pieces_measured", 0)},
             {
-                "garment_id": f"{batch_id}-{index + 1}",
-                "measurements": lengths,
-                "source_status": source_status,
-                "defects": defects,
+                "pieces_measured": measured,
+                "pieces_passed": passed,
+                "pieces_check_by_hand": by_hand,
+                "pass_rate": pass_rate,
+                "failed_points": list(failed.values()),
+                "status": status,
+                "measured_at": now_iso(),
+            },
+        )
+        if updated:
+            return updated
+    raise HTTPException(409, detail={"message": f"Batch {batch_id} is busy, try again"})
+
+
+@router.post("/measurement/check")
+async def measurement_check(
+    photo: Annotated[UploadFile, File(description="Garment laid flat on the measuring mat")],
+    style_id: Annotated[str, Form()],
+    line_id: Annotated[str, Form()],
+    size: Annotated[str, Form()],
+    batch_id: Annotated[str, Form()],
+    store: StoreDep,
+    user: Inspectors,
+    background: BackgroundTasks,
+) -> dict:
+    style = store.get("styles", style_id)
+    if not style:
+        raise HTTPException(404, detail={"message": f"Style {style_id} not found"})
+    if not store.get("lines", line_id):
+        raise HTTPException(404, detail={"message": f"Line {line_id} not found"})
+    try:
+        chart = SizeChart.from_style(style, size)
+    except KeyError:
+        sizes = ", ".join(sorted((style.get("size_chart") or {}).keys())) or "none"
+        raise HTTPException(
+            422, detail={"message": f"{style_id} has no size chart for {size} (sizes: {sizes})"}
+        ) from None
+    batch_id = batch_id.strip()
+    if not batch_id or len(batch_id) > 40:
+        raise HTTPException(422, detail={"message": "Give a batch id (up to 40 characters)"})
+    image = await _read_photo(photo)
+
+    names = list(chart.measurements)
+    result = measure_garment(image, names)
+    points = result.points
+    found = {m.name: m for m in points.measurements} if points else {}
+    spec = check_garment(
+        "g",
+        {n: (found[n].length_cm if n in found else None) for n in names},
+        chart,
+        source_status={n: (found[n].status if n in found else "check_by_hand") for n in names},
+    )
+    rows = []
+    for c in spec.measurements:
+        m = found.get(c.name)
+        rows.append(
+            {
+                "point": c.name,
+                "value_cm": c.actual_cm,
+                "spec_cm": c.target_cm,
+                "tolerance_cm": c.tolerance_cm,
+                "diff_cm": round(c.delta_cm, 1) if c.delta_cm is not None else None,
+                "result": c.status,
+                "confidence": m.confidence if m else 0.0,
+                "points": [list(m.p1), list(m.p2)] if m else [],
             }
         )
-
-    result = run_batch_check(
-        garments=garments,
-        chart=chart,
-        batch_id=batch_id,
-        ship_pass_rate_threshold=ship_pass_rate_threshold,
-        persist=True,
+    reasons = [result.message] if result.status != "ok" else []
+    reasons += [
+        f"{r['point'].replace('_', ' ')} {r['value_cm']} cm vs {r['spec_cm']} ± {r['tolerance_cm']}"
+        for r in rows
+        if r["result"] == "fail"
+    ]
+    confidences = [r["confidence"] for r in rows if r["points"]]
+    doc = store.add(
+        "measurements",
+        {
+            "batch_id": batch_id,
+            "style_id": style_id,
+            "line_id": line_id,
+            "size": size,
+            "date": factory_today(),
+            "result": spec.status,
+            "measurements": rows,
+            "markers_found": len(result.mat.markers_found),
+            "mat_quality": round(result.mat.quality_score, 2),
+            "scale_px_per_cm": result.mat.px_per_cm,
+            "check_by_hand": spec.status == "check_by_hand",
+            "reasons": reasons,
+            "model": points.model if points else None,
+            "inspector_id": user.uid,
+        },
+        prefix="ms",
     )
-    return result.to_dict()
+    batch = _add_to_batch(
+        store,
+        batch_id,
+        style_id,
+        line_id,
+        size,
+        chart.ship_pass_rate_threshold,
+        int(style.get("batch_sample_size") or DEFAULT_SAMPLE_SIZE),
+        doc,
+    )
+    audit.record(
+        store,
+        actor=user.actor,
+        action="measurement.checked",
+        target=doc["id"],
+        details={"batch_id": batch_id, "result": spec.status, "reasons": reasons, "batch_status": batch["status"]},
+        model=doc["model"],
+        confidence=min(confidences) if confidences else None,
+        by=user.uid,
+    )
+    if batch["status"] in ("pass", "fail"):
+        background.add_task(runtime.trigger_event, store, "batch.measured", batch_id, user.uid)
+    return {**doc, "annotated_image": _data_url(points.annotated_bgr if points else None), "batch": batch}
+
+
+@router.get("/measurement/{measurement_id}")
+def get_measurement(measurement_id: str, store: StoreDep, user: AnyRole) -> dict:
+    doc = store.get("measurements", measurement_id)
+    if not doc:
+        raise HTTPException(404, detail={"message": f"Measurement {measurement_id} not found"})
+    return doc
+
+
+@router.get("/batches")
+def list_batches(store: StoreDep, user: AnyRole, date: str | None = None, line_id: str | None = None) -> list[dict]:
+    where = []
+    if date:
+        where.append(("date", "==", date))
+    if line_id:
+        where.append(("line_id", "==", line_id))
+    docs = store.query("batches", where=where)
+    docs.sort(key=lambda d: d.get("measured_at") or d.get("created_at") or "", reverse=True)
+    return docs
 
 
 @router.get("/batches/{batch_id}")
-def read_batch(batch_id: str) -> dict[str, Any]:
-    record = get_batch(batch_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Batch {batch_id!r} not found")
-    return record
+def get_batch(batch_id: str, store: StoreDep, user: AnyRole) -> dict:
+    doc = store.get("batches", batch_id)
+    if not doc:
+        raise HTTPException(404, detail={"message": f"Batch {batch_id} not found"})
+    return doc
 
 
-@router.get("/measurement/chart")
-def read_default_chart() -> dict[str, Any]:
-    """Return the sample buyer size chart (handy for the UI)."""
-    return load_size_chart().to_dict()
+class BatchDecision(BaseModel):
+    ship_decision: Literal["ship", "hold"]
+    note: str = ""
+
+
+@router.post("/batches/{batch_id}/decision")
+def decide_batch(batch_id: str, body: BatchDecision, store: StoreDep, user: Deciders) -> dict:
+    batch = store.get("batches", batch_id)
+    if not batch:
+        raise HTTPException(404, detail={"message": f"Batch {batch_id} not found"})
+    updated = store.set(
+        "batches",
+        batch_id,
+        {
+            "ship_decision": body.ship_decision,
+            "decided_by": user.uid,
+            "decided_at": now_iso(),
+            "decision_note": body.note[:300],
+        },
+        merge=True,
+    )
+    audit.record(
+        store,
+        actor=user.actor,
+        action=f"batch.{body.ship_decision}",
+        target=batch_id,
+        details={"status": batch.get("status"), "pass_rate": batch.get("pass_rate"), "note": body.note[:300]},
+        by=user.uid,
+    )
+    return updated
