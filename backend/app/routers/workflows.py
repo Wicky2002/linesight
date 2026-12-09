@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError
 
-from app import audit
+from app import audit, safety
 from app.agents import runtime
 from app.alerts.schedule import run_due
 from app.auth import Managers, User, bearer_scheme, current_user, require
@@ -50,6 +50,25 @@ class RunRequest(DayRequest):
 
 @router.post("/draft")
 def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
+    screen = safety.screen_prompt(body.request)
+    if screen.blocked:
+        audit.record(
+            store,
+            actor=f"safety:{screen.source}",
+            action="workflow.blocked",
+            target="workflows",
+            details={"request": body.request, "reasons": screen.reasons, "note": screen.note},
+            by=user.uid,
+        )
+        raise HTTPException(
+            422,
+            detail={
+                "message": "This request looks like it is trying to change how LineSight's AI behaves, so it was "
+                "not sent. Describe the rule you want, e.g. 'If defects go above 3%, alert the supervisor'.",
+                "blocked": True,
+                "screened_by": screen.source,
+            },
+        )
     try:
         draft = draft_workflow(body.request, store)
     except WorkflowRejected as exc:
@@ -84,7 +103,7 @@ def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
         actor="ai:workflow_builder",
         action="workflow.drafted",
         target=doc["id"],
-        details={"request": body.request},
+        details={"request": body.request, "screened_by": screen.source},
         model=settings.gemini_model,
         by=user.uid,
     )
