@@ -1,0 +1,12 @@
+{
+  "style_id": "ST-1042",
+  "name": "Men's pique polo — buyer chart (same as the seed style)",
+  "size": "M",
+  "unit": "cm",
+  "ship_pass_rate_threshold": 0.9,
+  "measurements": {
+    "chest_width": { "target": 54.0, "tolerance": 1.0 },
+    "body_length": { "target": 72.0, "tolerance": 1.0 },
+    "sleeve_length": { "target": 22.0, "tolerance": 1.0 }
+  }
+}

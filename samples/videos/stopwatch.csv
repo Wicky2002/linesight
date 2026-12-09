@@ -1,0 +1,5 @@
+# Stopwatch times for the real clips (issue #5). One row per complete cycle:
+# start_s = when the operator picks up the piece, end_s = when it is put aside.
+# Use the video player's time, not the wall clock. Leave out the half cycles at the start and end.
+# Then run: python backend/scripts/eval_time_study.py --manual-minutes <how long timing took>
+video,cycle,start_s,end_s

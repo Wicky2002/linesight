@@ -1,8 +1,8 @@
 """Final measurement: ArUco mat scale, points of measure, spec check."""
 
 from app.measurement.accuracy import AccuracyReport, compare_to_tape, load_tape_csv
-from app.measurement.batch import run_batch_check
 from app.measurement.mat import (
+    A3_LAYOUT,
     DEFAULT_LAYOUT,
     MatLayout,
     RectifyResult,
@@ -30,6 +30,7 @@ from app.measurement.spec import (
 )
 
 __all__ = [
+    "A3_LAYOUT",
     "DEFAULT_LAYOUT",
     "MEASUREMENT_NAMES",
     "AccuracyReport",
@@ -53,5 +54,4 @@ __all__ = [
     "px_to_cm",
     "rectify_mat",
     "render_mat_bgr",
-    "run_batch_check",
 ]

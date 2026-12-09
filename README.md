@@ -7,7 +7,7 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 
 ## Demo
 
-[Watch the 3-minute demo](https://youtu.be/REPLACE_ME) — upload from issue [#26](https://github.com/Wicky2002/linesight/issues/26), then replace this link. Numbers on screen come from [docs/results.md](docs/results.md).
+Demo video: coming with [#26](https://github.com/Wicky2002/linesight/issues/26). Every number on screen comes from [docs/results.md](docs/results.md).
 
 ## Architecture
 
@@ -22,7 +22,7 @@ Full notes: [docs/architecture.md](docs/architecture.md).
 | | |
 |---|---|
 | Architecture (Gemini + ADK) | Printable ArUco measuring mat |
-| ![Architecture](docs/architecture.svg) | ![ArUco mat](samples/mat/mat.png) |
+| ![Architecture](docs/architecture.svg) | ![ArUco mat](samples/mat/mat-preview.png) |
 
 UI captures (dashboard, annotated measurement, workflow builder) go in [docs/screenshots/](docs/screenshots/) as the frontend screens land.
 
@@ -39,7 +39,7 @@ UI captures (dashboard, annotated measurement, workflow builder) go in [docs/scr
 
 Controls: user roles, human approval, an audit log, run limits, and "check by hand" when the AI isn't sure.
 
-**Measured so far (measurement module):** mean abs error **0.22 cm**, ~**7.9 s** per garment — see [docs/results.md](docs/results.md).
+Accuracy numbers (time study, measurement, quality) go in [docs/results.md](docs/results.md) as they are measured.
 
 ## Repo layout
 
@@ -83,9 +83,9 @@ Open http://localhost:5173. The page calls `GET /health` on the backend through 
 
 ### Measurement quick check
 
-1. Print [`samples/mat/mat.pdf`](samples/mat/mat.pdf) at **100% scale** (A3).
-2. Start the stack as above; `POST /measurement/check` accepts garment measurements (see OpenAPI).
-3. Regenerate accuracy numbers: `python backend/scripts/compare_measurement_accuracy.py --write-docs`.
+1. Print [`samples/mat/mat.pdf`](samples/mat/mat.pdf) at **100% scale** (4 A4 sheets) and tape them at the corners of a 100 × 90 cm rectangle (see [samples/photos/README.md](samples/photos/README.md)).
+2. Start the stack as above, sign in as the quality inspector and open **Final measurement**: one photo of a garment on the mat gives every point in cm against the style's size chart (`POST /measurement/check`).
+3. To measure accuracy against a tape, follow [samples/photos/README.md](samples/photos/README.md).
 
 Never commit `.env`, service-account JSON or API keys. `.gitignore` already blocks them.
 

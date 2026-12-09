@@ -1,0 +1,92 @@
+[
+  {
+    "id": "in_demo_001",
+    "style_id": "ST-1042",
+    "line_id": "L1",
+    "date": "2026-12-08",
+    "inspector_id": "u-qi",
+    "source": "ai",
+    "result": "fail",
+    "defects": [
+      {
+        "type": "skipped_stitches",
+        "description": "About 2 cm of the placket's edge stitch is missing near the second button.",
+        "box_2d": [
+          300,
+          440,
+          430,
+          540
+        ],
+        "severity": "major",
+        "likely_operation_id": "op-03",
+        "confidence": 0.84
+      },
+      {
+        "type": "loose_threads",
+        "description": "Untrimmed thread end at the left hem.",
+        "box_2d": [
+          880,
+          120,
+          950,
+          210
+        ],
+        "severity": "minor",
+        "likely_operation_id": "op-07",
+        "confidence": 0.71
+      }
+    ],
+    "likely_operation_id": "op-03",
+    "confidence": 0.81,
+    "check_by_hand": false,
+    "reasons": [],
+    "notes": "Skipped stitches on the placket; the placket set operation (op-03) is the likely cause. Check the needle and thread tension on that machine.",
+    "image_quality": {
+      "readable": true,
+      "sharpness": 182.4,
+      "brightness": 141.2,
+      "ok": true
+    },
+    "created_at": "2026-12-08T05:12:00+00:00"
+  },
+  {
+    "id": "in_demo_000",
+    "style_id": "ST-1042",
+    "line_id": "L1",
+    "date": "2026-12-08",
+    "inspector_id": "u-qi",
+    "source": "ai",
+    "result": "pass",
+    "defects": [],
+    "likely_operation_id": null,
+    "confidence": 0.9,
+    "check_by_hand": false,
+    "reasons": [],
+    "notes": "Matches the golden sample.",
+    "image_quality": {
+      "ok": true
+    },
+    "created_at": "2026-12-08T05:05:00+00:00"
+  },
+  {
+    "id": "in_demo_00x",
+    "style_id": "ST-1042",
+    "line_id": "L2",
+    "date": "2026-12-08",
+    "inspector_id": "u-qi",
+    "source": "ai",
+    "result": "check_by_hand",
+    "defects": [],
+    "likely_operation_id": null,
+    "confidence": 0.0,
+    "check_by_hand": true,
+    "reasons": [
+      "Photo is too blurry (sharpness 38 < 60)"
+    ],
+    "notes": "",
+    "image_quality": {
+      "ok": false,
+      "sharpness": 38.0
+    },
+    "created_at": "2026-12-08T04:58:00+00:00"
+  }
+]

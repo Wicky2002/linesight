@@ -1,0 +1,7 @@
+garment_id,chest_width,body_length,sleeve_length,notes
+g1,54.0,72.0,22.0,EXAMPLE ROW: clean M polo
+g2,53.5,71.5,21.8,EXAMPLE ROW: clean M polo
+g3,54.3,72.5,22.2,EXAMPLE ROW: clean M polo
+g4,53.8,71.8,22.0,EXAMPLE ROW: clean M polo
+g5,54.1,72.2,22.1,EXAMPLE ROW: clean M polo
+faulty-demo,54.0,72.0,20.0,EXAMPLE ROW: sleeve hemmed about 2 cm short

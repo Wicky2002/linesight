@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import app
 from app.measurement.spec import (
     SizeChart,
     check_batch,
@@ -16,9 +13,6 @@ from app.measurement.spec import (
     check_measurement,
     load_size_chart,
 )
-from app.measurement.store import clear_batches, get_batch
-
-client = TestClient(app)
 
 CHART = SizeChart.from_dict(
     {
@@ -35,17 +29,23 @@ CHART = SizeChart.from_dict(
 )
 
 
-@pytest.fixture(autouse=True)
-def _clean_store() -> None:
-    clear_batches()
-
-
 def test_load_sample_buyer_chart() -> None:
     chart = load_size_chart()
-    assert chart.style_id == "tee-classic"
+    assert chart.style_id == "ST-1042"
     assert chart.size == "M"
-    assert "chest" in chart.measurements
-    assert chart.measurements["chest"].target == 52.0
+    assert chart.measurements["chest_width"].target == 54.0
+
+
+def test_chart_from_the_seed_style(store) -> None:
+    style = store.get("styles", "ST-1042")
+    chart = SizeChart.from_style(style, "L")
+    assert chart.measurements["chest_width"].target == 57.0
+    assert chart.measurements["chest_width"].tolerance == 1.0
+    assert chart.ship_pass_rate_threshold == 0.9
+    # The file chart and the seed agree for size M
+    assert SizeChart.from_style(style, "M").measurements == load_size_chart().measurements
+    with pytest.raises(KeyError):
+        SizeChart.from_style(style, "XXL")
 
 
 def test_load_chart_csv(tmp_path: Path) -> None:
@@ -123,50 +123,3 @@ def test_batch_hold_when_hand_check_present() -> None:
     ]
     batch = check_batch("hand", garments, CHART, ship_pass_rate_threshold=0.5)
     assert batch.recommendation == "hold"
-
-
-def test_post_measurement_check_and_get_batch() -> None:
-    payload = {
-        "batch_id": "api-batch-1",
-        "garments": [
-            {
-                "garment_id": f"g{i}",
-                "measurements": {
-                    "chest": 52.0 if i < 5 else 58.0,
-                    "body_length": 70.0,
-                    "sleeve": 22.0,
-                    "hem": 52.0,
-                },
-            }
-            for i in range(1, 6)
-        ],
-    }
-    r = client.post("/measurement/check", json=payload)
-    assert r.status_code == 200
-    body = r.json()
-    assert body["batch_id"] == "api-batch-1"
-    assert len(body["garments"]) == 5
-    assert body["pass_rate"] == pytest.approx(0.8)
-    assert body["recommendation"] == "ship"
-    assert "chest" in body["failures_by_measurement"]
-
-    stored = client.get("/batches/api-batch-1")
-    assert stored.status_code == 200
-    assert stored.json()["batch_id"] == "api-batch-1"
-    assert get_batch("api-batch-1") is not None
-
-
-def test_get_batch_404() -> None:
-    assert client.get("/batches/missing").status_code == 404
-
-
-def test_get_default_chart() -> None:
-    r = client.get("/measurement/chart")
-    assert r.status_code == 200
-    assert r.json()["style_id"] == "tee-classic"
-
-
-def test_sample_chart_file_is_valid_json() -> None:
-    path = Path(__file__).resolve().parents[2] / "samples" / "charts" / "buyer_tshirt_m.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert SizeChart.from_dict(data).measurements["sleeve"].target == 22.0

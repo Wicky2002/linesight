@@ -15,7 +15,7 @@ Recommendation = Literal["ship", "hold"]
 
 DEFAULT_SHIP_THRESHOLD = 0.8
 REPO_SAMPLES = Path(__file__).resolve().parents[3] / "samples" / "charts"
-DEFAULT_CHART_PATH = REPO_SAMPLES / "buyer_tshirt_m.json"
+DEFAULT_CHART_PATH = REPO_SAMPLES / "st-1042-m.json"
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,26 @@ class SizeChart:
             unit=str(data.get("unit", "cm")),
             name=str(data.get("name", "")),
             ship_pass_rate_threshold=float(data.get("ship_pass_rate_threshold", DEFAULT_SHIP_THRESHOLD)),
+        )
+
+    @classmethod
+    def from_style(cls, style: dict[str, Any], size: str) -> SizeChart:
+        """The chart for one size of a `styles` document (size_chart, tolerance_cm, batch_pass_threshold)."""
+        chart = (style.get("size_chart") or {}).get(size)
+        if not chart:
+            raise KeyError(f"Style {style.get('id')} has no size chart for size {size!r}")
+        default_tol = float(style.get("tolerance_cm", 1.0))
+        tolerances = style.get("tolerances_cm") or {}  # optional per-point tolerances
+        specs = {
+            name: MeasurementSpec(target=float(target), tolerance=float(tolerances.get(name, default_tol)))
+            for name, target in chart.items()
+        }
+        return cls(
+            style_id=str(style["id"]),
+            size=size,
+            measurements=specs,
+            name=str(style.get("name", "")),
+            ship_pass_rate_threshold=float(style.get("batch_pass_threshold", DEFAULT_SHIP_THRESHOLD)),
         )
 
     def to_dict(self) -> dict[str, Any]:
