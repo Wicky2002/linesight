@@ -2,7 +2,7 @@
 
 POST /quality/check   inspectors: multipart piece (photo), golden (photo), style_id, line_id
                       -> saved inspection with pass / fail / check_by_hand; then runs active
-                      "inspection.completed" workflows in the background (#14)
+                      "inspection.completed" workflows and the role helpers in the background (#14, #15)
 GET  /quality/inspections?line_id=&date=   anyone with a role; recent inspections, newest first
 """
 
@@ -14,7 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Uploa
 from starlette.concurrency import run_in_threadpool
 
 from app import audit
-from app.agents import runtime
+from app.agents import coordinator, runtime
 from app.auth import AnyRole, Inspectors
 from app.config import settings
 from app.db import factory_today
@@ -94,6 +94,10 @@ async def quality_check(
         by=user.uid,
     )
     background.add_task(runtime.trigger_event, store, "inspection.completed", inspection["id"], user.uid)
+    # Role helpers (#15): a repeat defect at one step opens a ticket and tells the supervisor.
+    background.add_task(
+        coordinator.handle_event, store, {"type": "inspection.completed", "inspection_id": inspection["id"]}, user.uid
+    )
     return inspection
 
 
