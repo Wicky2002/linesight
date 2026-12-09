@@ -18,7 +18,9 @@ routes the event and may word the messages. Its tool calls go through these same
 
 from __future__ import annotations
 
+import hashlib
 import imaplib
+import json
 import logging
 import time
 from collections import Counter
@@ -63,6 +65,16 @@ class HelperBox(ToolBox):
         self.stopped: str | None = None
         self.alert_roles = set(spec["alert_roles"])
         self.approval_kinds: set[str] = set()
+        # Fields ToolBox gained for de-duplicating workflow re-runs. A helper handles one event per
+        # run, so its messages stay unique per run (see _key below) and these stay empty.
+        self.day = factory_today()
+        self.refs: dict[str | None, list[str]] = {}
+        self.already_done = 0
+
+    def _key(self, *parts: Any) -> str:
+        """One message per person per event run: keyed on the run, as before the workflow fix."""
+        raw = json.dumps([self.run_id, *parts], sort_keys=True, default=str)
+        return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
     def _log(self, tool: str, args: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         self.calls.append({"tool": tool, "args": args, "status": result.get("status")})
