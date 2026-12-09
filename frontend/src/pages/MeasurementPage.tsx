@@ -215,7 +215,11 @@ export function MeasurementPage() {
                     <Verdict value={b.status} />
                   </td>
                   <td>
-                    {b.ship_decision === 'pending' && canDecide ? (
+                    {b.status === 'measuring' ? (
+                      <span className="small muted">
+                        {b.pieces_measured} of {b.sample_size ?? 5} measured
+                      </span>
+                    ) : b.ship_decision === 'pending' && canDecide ? (
                       <div className="row">
                         <button className="btn btn-sm btn-success" onClick={() => void decide(b, 'ship')}>
                           Ship
