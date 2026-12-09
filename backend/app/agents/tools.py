@@ -8,8 +8,10 @@
 
 Guards live here, not in the prompt, so they hold whether the ADK agent or the plain
 executor calls them: max messages per run, allowed roles and approval kinds, and
-idempotent writes (the same alert or approval in one run is written once). Every call is
-written to the audit log. Messages go to the `messages` collection with status "queued";
+idempotent writes. Writes are keyed on the workflow, the data day and what fired, not on
+the run, so running the same workflow again (by hand or from an event) never repeats an
+alert or an approval that already exists, whatever its status. Every call is written to
+the audit log. Messages go to the `messages` collection with status "queued";
 the alerts module (#16) delivers them by Google Chat or Gmail.
 """
 
@@ -17,10 +19,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 from app import audit
-from app.db import Store, now_iso
+from app.db import Store, factory_today, now_iso
 from app.workflows.dry_run import line_stats
 from app.workflows.schema import Workflow
 
@@ -39,13 +42,26 @@ class ToolBox:
         run_id: str,
         max_messages: int,
         by: str | None = None,
+        day: str | None = None,
+        fired: list[dict[str, Any]] | None = None,
     ) -> None:
         self.store = store
         self.workflow_id = workflow_id
         self.run_id = run_id
+        self.day = day or factory_today()
+        # What fired, per line: an alert about a line is "the same alert" when it is about the
+        # same events (same inspection or batch), so a re-run finds it and an event run and a
+        # manual run of the same data agree.
+        self.refs: dict[str | None, list[str]] = {None: []}
+        for item in fired or []:
+            ref = item.get("trigger_id")
+            if ref:
+                self.refs.setdefault(item.get("line_id"), []).append(ref)
+                self.refs[None].append(ref)
         self.max_messages = max_messages
         self.by = by
         self.messages_sent = 0
+        self.already_done = 0  # alerts/approvals skipped because an earlier run made them
         self.message_ids: list[str] = []
         self.approval_ids: list[str] = []
         self.calls: list[dict[str, Any]] = []
@@ -57,8 +73,19 @@ class ToolBox:
 
     # --- helpers -----------------------------------------------------------------------
     def _key(self, *parts: Any) -> str:
-        raw = json.dumps([self.run_id, *parts], sort_keys=True, default=str)
+        raw = json.dumps([self.workflow_id, self.day, *parts], sort_keys=True, default=str)
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+    def _clean_target(self, kind: str, target: str) -> str:
+        """Turn "batch B-102", "B-102." or "b-102" into "B-102", so one thing gets one approval."""
+        target = (target or "").strip()
+        collections = ("batches", "lines") if kind != "move_workers" else ("lines",)
+        for token in [target, *reversed(re.split(r"[\s:,;#()\[\]]+", target))]:
+            token = token.strip(" .'\"")
+            for candidate in dict.fromkeys((token, token.upper())):
+                if candidate and any(self.store.get(c, candidate) for c in collections):
+                    return candidate
+        return target
 
     def _log(self, tool: str, args: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         self.calls.append({"tool": tool, "args": args, "status": result.get("status")})
@@ -129,10 +156,13 @@ class ToolBox:
 
         sent, skipped = [], []
         for user in self._recipients(to_role, line_id):
-            # One message per person per line per run, however often the agent asks.
-            doc_id = "msg_" + self._key("alert", user["id"], line_id)
+            # One message per person, per line, per thing that fired (same workflow, same data day),
+            # however often the agent asks and however often the workflow is run.
+            refs = sorted(set(self.refs.get(line_id) or []))
+            doc_id = "msg_" + self._key("alert", user["id"], line_id, refs)
             if self.store.get("messages", doc_id):
                 skipped.append(user["id"])
+                self.already_done += 1
                 continue
             if self.messages_sent >= self.max_messages:
                 self.stopped = f"message limit reached ({self.max_messages} per run)"
@@ -151,6 +181,7 @@ class ToolBox:
                 {
                     "run_id": self.run_id,
                     "workflow_id": self.workflow_id,
+                    "date": self.day,
                     "to_user_id": user["id"],
                     "to_name": user.get("name"),
                     "to_role": to_role,
@@ -180,15 +211,23 @@ class ToolBox:
         if kind not in self.approval_kinds:
             reason = f"this workflow cannot ask for '{kind}'"
             return self._log("request_approval", args, {"status": "refused", "reason": reason})
+        target = self._clean_target(kind, target)
         if kind == "hold_batch" and not self.store.get("batches", target):
             return self._log("request_approval", args, {"status": "refused", "reason": f"no batch '{target}'"})
 
+        # One approval per (workflow, kind, target, data day): re-runs find the earlier one.
         doc_id = "ap_" + self._key("approval", kind, target)
         existing = self.store.get("approvals", doc_id)
-        if existing and details and not existing.get("details"):
-            # The agent asked first (its summary wins); the plan adds who/what for when it is approved.
-            self.store.set("approvals", doc_id, {"details": details}, merge=True)
-        if not existing:
+        if existing and existing.get("status") != "pending":
+            self.already_done += 1
+            result = {"status": f"already_{existing.get('status')}", "approval_id": doc_id}
+            return self._log("request_approval", args, result)
+        if existing:
+            self.already_done += 1
+            if details and not existing.get("details"):
+                # The agent asked first (its summary wins); the plan adds who/what for when it is approved.
+                self.store.set("approvals", doc_id, {"details": details}, merge=True)
+        else:
             self.store.set(
                 "approvals",
                 doc_id,
@@ -200,6 +239,7 @@ class ToolBox:
                     "requested_by": ACTOR,
                     "workflow_id": self.workflow_id,
                     "workflow_run_id": self.run_id,
+                    "date": self.day,
                     "status": "pending",
                     "decided_by": None,
                     "decided_at": None,

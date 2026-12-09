@@ -70,18 +70,31 @@ def _carry_out(store: Store, ap: dict, by: str) -> dict:
 
 @router.post("/{approval_id}/decide")
 def decide(approval_id: str, body: Decision, store: StoreDep, user: Managers) -> dict:
-    ap = store.get("approvals", approval_id)
-    if not ap:
-        raise HTTPException(404, detail={"message": f"Approval {approval_id} not found"})
-    if ap.get("status") != "pending":
+    status = "approved" if body.decision == "approve" else "rejected"
+    # Claim it atomically (a Firestore transaction): of two clicks at once, only one gets past
+    # here, so the action is carried out once.
+    claimed = store.update_if(
+        "approvals",
+        approval_id,
+        {"status": "pending"},
+        {"status": "deciding", "decided_by": user.uid, "decided_at": now_iso()},
+    )
+    if not claimed:
+        ap = store.get("approvals", approval_id)
+        if not ap:
+            raise HTTPException(404, detail={"message": f"Approval {approval_id} not found"})
         raise HTTPException(409, detail={"message": f"Already {ap.get('status')} by {ap.get('decided_by')}"})
 
-    outcome = _carry_out(store, ap, user.uid) if body.decision == "approve" else {}
-    status = "approved" if body.decision == "approve" else "rejected"
+    try:
+        outcome = _carry_out(store, claimed, user.uid) if status == "approved" else {}
+    except Exception:
+        # Could not carry it out: give it back so a manager can try again or reject it.
+        store.set("approvals", approval_id, {"status": "pending", "decided_by": None, "decided_at": None}, merge=True)
+        raise
     updated = store.set(
         "approvals",
         approval_id,
-        {"status": status, "decided_by": user.uid, "decided_at": now_iso(), "note": body.note, "outcome": outcome},
+        {"status": status, "note": body.note, "outcome": outcome},
         merge=True,
     )
     audit.record(
@@ -89,13 +102,25 @@ def decide(approval_id: str, body: Decision, store: StoreDep, user: Managers) ->
         actor=user.actor,
         action=f"approval.{status}",
         target=approval_id,
-        details={"kind": ap["kind"], "target": ap["target"], "note": body.note, "outcome": outcome},
+        details={"kind": claimed["kind"], "target": claimed["target"], "note": body.note, "outcome": outcome},
     )
-
-    # The run is finished once nothing it asked for is still pending.
-    run_id = ap.get("workflow_run_id")
-    if run_id:
-        pending = [a for a in store.query("approvals", where=[("workflow_run_id", "==", run_id)])]
-        if all(a.get("status") != "pending" for a in pending):
-            store.set("workflow_runs", run_id, {"status": "done", "finished_at": now_iso()}, merge=True)
+    _finish_runs(store, claimed)
     return updated
+
+
+def _finish_runs(store: Store, ap: dict) -> None:
+    """A run is finished once nothing it asked for is still pending.
+
+    A re-run can wait on an approval an earlier run created, so check every waiting run of
+    the workflow that lists this approval, not only the run that created it.
+    """
+    if not ap.get("workflow_id"):
+        return
+    runs = store.query("workflow_runs", where=[("workflow_id", "==", ap["workflow_id"])])
+    for run in runs:
+        ids = run.get("approval_ids") or []
+        if run.get("status") != "waiting_approval" or ap["id"] not in ids:
+            continue
+        statuses = [(store.get("approvals", a) or {}).get("status") for a in ids]
+        if all(s not in ("pending", "deciding") for s in statuses):
+            store.set("workflow_runs", run["id"], {"status": "done", "finished_at": now_iso()}, merge=True)

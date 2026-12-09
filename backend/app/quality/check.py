@@ -20,11 +20,14 @@ DefectType = Literal["skipped_stitches", "wrinkled_seam", "crooked_pocket", "loo
 Severity = Literal["minor", "major", "critical"]
 
 CHECKLIST = {
-    "skipped_stitches": "a gap where the needle missed; the stitch line is broken or stitches are longer",
-    "wrinkled_seam": "puckering or waves along a seam that the golden sample does not have",
+    "skipped_stitches": (
+        "the stitch line is not as regular as the golden sample: a gap where the needle missed, a broken "
+        "or missing stitch, stitches longer, shorter, thicker or more uneven, or a seam that wanders"
+    ),
+    "wrinkled_seam": "puckering, gathering, waves or a raised ridge along a seam that the golden sample does not have",
     "crooked_pocket": "pocket, placket or label not square or not in the same place as the golden sample",
-    "loose_threads": "untrimmed thread ends longer than about 1 cm",
-    "stain": "oil, dirt or colour marks on the fabric",
+    "loose_threads": "a thread end, loop or tail that lies on or hangs off the fabric",
+    "stain": "any oil, dirt or colour mark on the fabric, even a small spot",
 }
 
 
@@ -82,21 +85,58 @@ def schema(operation_ids: list[str]) -> dict:
     }
 
 
-SYSTEM = """You are a garment quality inspector on a sewing line.
-You get two photos: first the GOLDEN SAMPLE (a perfect piece), then the PIECE to check.
-Compare the piece with the golden sample and report only real sewing or fabric defects.
+SYSTEM = """You are a strict garment quality inspector on a sewing line.
+You get the GOLDEN SAMPLE (a perfect piece) and the PIECE to check. Each is sent twice: the
+original photo, then an enhanced copy (enlarged, contrast boosted) so thread the same colour as
+the fabric is easier to see. Use the enhanced copies to look; the boxes refer to the PIECE photo.
+Photos may be close-ups of a single seam, so a defect can be small in the frame and still matter.
+
+Inspect in this order:
+1. Find each seam in the golden sample and note how its stitches look: length, spacing, thickness,
+   how straight the line is, and how flat the fabric lies beside it.
+2. Follow the same seam on the piece from one end to the other, stitch by stitch, and compare.
+   Any stitch that is missing, broken, bunched, longer, thicker or out of line is a defect.
+3. Check the fabric beside the seam for puckering, ridges or gathering.
+4. Check the whole photo for spots, marks and thread ends or loops.
 
 Defect checklist:
 {checklist}
 Use "other" only for a clear defect not on the list.
 
-Ignore differences in lighting, folds from handling, camera angle and background.
+Ignore differences in lighting, camera angle, background and the fabric's own weave texture.
 For each defect give a tight box on the PIECE photo as [ymin, xmin, ymax, xmax] scaled 0-1000,
-a severity (minor: cosmetic, fix on the line; major: needs rework; critical: cannot be sold),
-and the sewing operation that most likely caused it, chosen from:
+a severity and the sewing operation that most likely caused it, chosen from:
 {operations}
-If the piece looks the same as the golden sample, return no defects.
-Set photo_usable to false if you cannot judge the piece. Be honest about confidence."""
+Severity: minor = only visible on very close inspection, no rework; major = a buyer could notice it
+or it needs rework (any irregular seam, puckering, visible stain or thread tail is major);
+critical = cannot be sold (hole, open seam, large stain).
+Only return no defects if every stitch and the fabric match the golden sample.
+Set photo_usable to false if you cannot judge the piece. Lower your confidence when a difference
+is so faint you cannot tell if it is a defect, rather than calling the piece good."""
+
+
+def enhance(data: bytes, min_side: int = 768) -> bytes | None:
+    """Enlarge small photos and boost local contrast (CLAHE), so same-colour thread stands out.
+
+    Returns PNG bytes, or None if the image cannot be read. Proportions are kept, so a box
+    given on the enhanced copy matches the original (boxes are 0-1000 scaled).
+    """
+    import cv2
+    import numpy as np
+
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    scale = max(1.0, min_side / min(h, w))
+    if scale > 1:
+        img = cv2.resize(img, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_CUBIC)
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    lum, a, b = cv2.split(lab)
+    lum = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(lum)
+    img = cv2.cvtColor(cv2.merge((lum, a, b)), cv2.COLOR_LAB2BGR)
+    ok, buf = cv2.imencode(".png", img)
+    return buf.tobytes() if ok else None
 
 
 def image_quality(data: bytes) -> dict[str, Any]:
@@ -135,15 +175,19 @@ def check_piece(
 
     ops_text = "\n".join(f"- {o['id']}: {o['name']}" for o in operations) or "- unknown: not listed"
     checklist = "\n".join(f"- {k}: {v}" for k, v in CHECKLIST.items())
+    contents: list[Any] = ["GOLDEN SAMPLE:", gemini.image_part(golden, golden_mime, high_res=True)]
+    golden_enh = enhance(golden)
+    if golden_enh:
+        contents += ["GOLDEN SAMPLE, enhanced:", gemini.image_part(golden_enh, "image/png", high_res=True)]
+    contents += ["PIECE TO CHECK:", gemini.image_part(piece, piece_mime, high_res=True)]
+    piece_enh = enhance(piece)
+    if piece_enh:
+        contents += ["PIECE TO CHECK, enhanced:", gemini.image_part(piece_enh, "image/png", high_res=True)]
     data = gemini.generate_json(
-        [
-            "GOLDEN SAMPLE:",
-            gemini.image_part(golden, golden_mime),
-            "PIECE TO CHECK:",
-            gemini.image_part(piece, piece_mime),
-        ],
+        contents,
         schema([o["id"] for o in operations]),
         system=SYSTEM.format(checklist=checklist, operations=ops_text),
+        model=settings.quality_model or None,
     )
     return interpret(data, quality, {o["id"] for o in operations})
 

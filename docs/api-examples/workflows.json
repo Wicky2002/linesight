@@ -1,0 +1,92 @@
+[
+  {
+    "created_at": "2026-12-08T13:30:42+00:00",
+    "request": "If a batch fails final check, hold it and email the buyer",
+    "workflow": {
+      "name": "Hold failed batches",
+      "description": "Holds a failed batch and emails the merchandiser for the buyer.",
+      "trigger": {
+        "type": "event",
+        "time": null,
+        "days": [],
+        "event": "batch.measured"
+      },
+      "reads": [
+        "batches"
+      ],
+      "conditions": [
+        {
+          "metric": "batch_status",
+          "op": "==",
+          "value": null,
+          "status": "fail",
+          "line_id": null
+        }
+      ],
+      "match": "all",
+      "actions": [
+        {
+          "tool": "hold_batch",
+          "to_role": null,
+          "channel": null,
+          "message": null
+        },
+        {
+          "tool": "send_email",
+          "to_role": "merchandiser",
+          "channel": "email",
+          "message": "Batch failed final measurement."
+        }
+      ],
+      "needs_approval": true
+    },
+    "summary": "When: each time a batch finishes final measurement.\nIf: batch result is fail.\nThen: put the batch on hold, then email the merchandiser.\nApproval: a person approves before it acts.",
+    "warnings": [],
+    "status": "draft",
+    "created_by": "u-manager",
+    "updated_at": "2026-12-08T13:30:42+00:00",
+    "id": "wf_29697e0bf9fc"
+  },
+  {
+    "created_at": "2026-12-08T13:30:34+00:00",
+    "request": "If defects go above 3%, alert the supervisor",
+    "workflow": {
+      "name": "Defect rate alert",
+      "description": "Alerts the line supervisor when the defect rate passes 3%.",
+      "trigger": {
+        "type": "event",
+        "time": null,
+        "days": [],
+        "event": "inspection.completed"
+      },
+      "reads": [
+        "inspections"
+      ],
+      "conditions": [
+        {
+          "metric": "defect_rate",
+          "op": ">",
+          "value": 3.0,
+          "status": null,
+          "line_id": null
+        }
+      ],
+      "match": "all",
+      "actions": [
+        {
+          "tool": "send_alert",
+          "to_role": "supervisor",
+          "channel": "chat",
+          "message": null
+        }
+      ],
+      "needs_approval": false
+    },
+    "summary": "When: each time an inline inspection is saved.\nIf: defect rate is above 3%.\nThen: alert the line supervisor by chat.\nApproval: not needed (messages only).",
+    "warnings": [],
+    "status": "active",
+    "created_by": "u-manager",
+    "updated_at": "2026-12-08T13:30:38+00:00",
+    "id": "wf_0ebd1bd19c16"
+  }
+]
