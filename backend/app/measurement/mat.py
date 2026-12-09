@@ -155,6 +155,7 @@ class RectifyResult:
     # 3×3 homography: image pixel → paper centimetres
     homography: np.ndarray | None
     message: str
+    reprojection_px: float | None = None  # mean marker corner error after the fit
 
 
 def _aruco_dictionary() -> cv2.aruco.Dictionary:
@@ -341,6 +342,7 @@ def rectify_mat(
         rectified=rectified,
         homography=homography,
         message=f"Rectified with {len(paired)} markers (reproj {reproj:.2f}px, area ratio {area_ratio:.2f})",
+        reprojection_px=reproj,
     )
 
 

@@ -8,4 +8,5 @@ pages. A page that says "Not measured yet" has no number to quote.
 | Time study vs stopwatch (#5) | [results/time-study.md](results/time-study.md) | `backend/scripts/eval_time_study.py` |
 | Final measurement vs tape (#10) | [results/measurement.md](results/measurement.md) | `backend/scripts/compare_measurement_accuracy.py --write-docs` |
 | Inline quality, planted defects (#6) | [results/quality.md](results/quality.md) | by hand |
+| Anomaly model, synthetic pieces | [results/anomaly.md](results/anomaly.md) | `backend/scripts/train_anomaly.py --synthetic` (real photos: pass a folder) |
 | Line planning before/after (#3) | from the line planning screen on the real seed style | by hand |

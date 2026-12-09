@@ -50,7 +50,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --bg: #0b0b0b;
     --surface: #191919;
@@ -83,6 +83,39 @@
     --area-opacity: 0.14;
     --sidebar: #141414;
   }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #222222;
+  --border: rgb(255 255 255 / 10%);
+  --border-strong: rgb(255 255 255 / 18%);
+  --text: #efefef;
+  --muted: #9c9c9c;
+  --faint: #7a7a7a;
+  --accent: #519ced;
+  --accent-hover: #6aabf1;
+  --accent-soft: rgb(51 140 237 / 16%);
+  --pass: #53c556;
+  --pass-soft: rgb(10 172 35 / 14%);
+  --pass-mark: #0aac23;
+  --fail: #f07475;
+  --fail-soft: rgb(220 60 61 / 16%);
+  --fail-mark: #dc3c3d;
+  --check: #fbb315;
+  --check-soft: rgb(251 179 21 / 14%);
+  --check-mark: #fbb315;
+  --info: #6aabf1;
+  --info-soft: rgb(51 140 237 / 16%);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --grid: #2a2a2a;
+  --axis: #474747;
+  --ref: #efefef;
+  --area-opacity: 0.14;
+  --sidebar: #141414;
 }
 
 * { box-sizing: border-box; }
@@ -311,3 +344,9 @@ tr.row-excluded td:last-child { text-decoration: none; }
 .voice-log li { padding: 0.15rem 0; }
 .voice-done strong { color: var(--pass); }
 .voice-error strong { color: var(--fail); }
+
+/* Quality: review bar under a result */
+.btn-small { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
+.review-bar { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.6rem; }
+.review-bar select { width: auto; }
+.theme-switch { width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; }

@@ -77,3 +77,12 @@ be tried before it is switched on.
 Same rules as every workflow. The agent only gets the tools the workflow lists. Re-planning always
 waits for a manager. Each tool is idempotent per workflow and day, so a retried run sends nothing
 twice. Every tool call is in the audit log.
+
+## Conditions added in the last round
+
+| Ask | Condition | How it is worked out |
+|---|---|---|
+| "If the same defect from the same step shows up on 3 pieces in a row, alert maintenance" | `repeat_defect >= 3` on `inspection.completed` | failed pieces in order; a pass in between does not break the run; the defect type and step must match (`app/workflows/dry_run.py: repeat_run`) |
+| "If Line 1's defect rate over the last 2 hours goes above 4%" | `defect_rate > 4`, `hours: 2` | inspections in the window ending at the event (`_window_rates`); without `hours` it is the whole day so far |
+
+Both work in replay ("would it have fired yesterday?") the same way as live.
