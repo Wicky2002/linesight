@@ -16,7 +16,7 @@ from app import __version__
 from app.alerts.schedule import run_due
 from app.config import settings
 from app.db import get_store
-from app.routers import approvals, audit, auth, quality, workflows
+from app.routers import approvals, audit, auth, line_planning, quality, styles, time_study, workflows
 
 log = logging.getLogger("uvicorn.error")
 
@@ -54,6 +54,8 @@ if settings.auth_mode == "dev":
         "AUTH_MODE=dev: X-Dev-User headers are accepted without a token. Never use this outside your own machine."
     )
 
+app.middleware("http")(time_study.reject_oversized_uploads)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -68,5 +70,5 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "linesight-api", "version": __version__}
 
 
-for module in (auth, quality, workflows, approvals, audit):
+for module in (auth, styles, time_study, line_planning, quality, workflows, approvals, audit):
     app.include_router(module.router)

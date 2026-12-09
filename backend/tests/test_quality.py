@@ -76,14 +76,14 @@ def test_bad_values_are_clamped_and_unknown_ops_dropped() -> None:
 
 @pytest.fixture
 def fake_gemini(monkeypatch):
-    def fake(contents, schema, system=None):
+    def fake(contents, schema, system=None, model=None):
         fake.calls += 1
         return fake.reply
 
     fake.calls = 0
     fake.reply = _answer(defects=[_defect()])
     monkeypatch.setattr(gemini, "generate_json", fake)
-    monkeypatch.setattr(gemini, "image_part", lambda data, mime: f"<{mime} {len(data)} bytes>")
+    monkeypatch.setattr(gemini, "image_part", lambda data, mime, **k: f"<{mime} {len(data)} bytes>")
     return fake
 
 
@@ -125,3 +125,16 @@ def test_endpoint_validates_inputs(client, fake_gemini) -> None:
         headers=INSPECTOR,
     )
     assert r.status_code == 415
+
+
+def test_enhance_enlarges_small_photos_and_keeps_proportions():
+    import cv2
+    import numpy as np
+
+    from app.quality.check import enhance
+
+    small = np.full((224, 336, 3), 200, np.uint8)
+    out = enhance(cv2.imencode(".jpg", small)[1].tobytes())
+    img = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR)
+    assert img.shape[:2] == (768, 1152)
+    assert enhance(b"not an image") is None

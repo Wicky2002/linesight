@@ -1,42 +1,58 @@
-import { useEffect, useState } from 'react'
-import { firebaseReady } from './firebase'
+import type { ReactElement } from 'react'
+import { Navigate, Route, Routes } from 'react-router'
+import { useAuth } from './auth/useAuth'
+import { homeFor } from './nav'
+import { AppLayout } from './layout/AppLayout'
+import { RequireRole } from './components/RequireRole'
+import { Spinner } from './components/ui'
+import { LoginPage } from './pages/LoginPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { TimeStudyPage } from './pages/TimeStudyPage'
+import { LinePlanningPage } from './pages/LinePlanningPage'
+import { QualityPage } from './pages/QualityPage'
+import { MeasurementPage } from './pages/MeasurementPage'
+import { WorkflowsPage } from './pages/WorkflowsPage'
+import { ApprovalsPage } from './pages/ApprovalsPage'
+import { SystemPage } from './pages/SystemPage'
+import { NoRolePage, NotFoundPage } from './pages/MiscPages'
 
-type Health = { status: string; service: string; version: string }
+// One entry per screen. Paths and roles live in nav.ts.
+const PAGES: Record<string, ReactElement> = {
+  '/dashboard': <DashboardPage />,
+  '/time-study': <TimeStudyPage />,
+  '/line-planning': <LinePlanningPage />,
+  '/quality': <QualityPage />,
+  '/measurement': <MeasurementPage />,
+  '/workflows': <WorkflowsPage />,
+  '/approvals': <ApprovalsPage />,
+  '/system': <SystemPage />,
+}
+
+function Home() {
+  const { user } = useAuth()
+  return <Navigate to={user ? homeFor(user.role) : '/login'} replace />
+}
 
 export default function App() {
-  const [health, setHealth] = useState<Health | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        return r.json() as Promise<Health>
-      })
-      .then(setHealth)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-  }, [])
-
+  const { loading } = useAuth()
+  if (loading) {
+    return (
+      <div className="login">
+        <Spinner label="Loading…" />
+      </div>
+    )
+  }
   return (
-    <main style={{ maxWidth: 640, margin: '4rem auto', fontFamily: 'system-ui, sans-serif', padding: '0 1rem' }}>
-      <h1>LineSight</h1>
-      <p>AI helper for garment factories: time studies, line planning, quality and measurement.</p>
-
-      <h2>Backend</h2>
-      {health && (
-        <p data-testid="health-ok">
-          ✅ {health.service} is <strong>{health.status}</strong> (v{health.version})
-        </p>
-      )}
-      {error && (
-        <p data-testid="health-error">
-          ❌ Can't reach the backend ({error}). Start it with <code>scripts/dev</code> or <code>make backend</code>.
-        </p>
-      )}
-      {!health && !error && <p>Checking…</p>}
-
-      <h2>Firebase</h2>
-      <p>{firebaseReady ? '✅ Firebase config loaded' : '⚠️ No Firebase config yet: copy frontend/.env.example to frontend/.env'}</p>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<AppLayout />}>
+        <Route index element={<Home />} />
+        {Object.entries(PAGES).map(([path, element]) => (
+          <Route key={path} path={path} element={<RequireRole path={path}>{element}</RequireRole>} />
+        ))}
+        <Route path="/no-role" element={<NoRolePage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
   )
 }

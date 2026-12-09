@@ -136,6 +136,8 @@ def run_workflow(
         run_id=run_id,
         max_messages=settings.max_messages_per_run,
         by=by,
+        day=day,
+        fired=fired,
     )
     error = None
     if engine == "adk":
@@ -181,6 +183,8 @@ def _summary(box: ToolBox, fired: int) -> str:
     parts = [f"Fired {fired} time{'s' if fired != 1 else ''}", f"{box.messages_sent} message(s) queued"]
     if box.approval_ids:
         parts.append(f"{len(box.approval_ids)} approval(s) waiting")
+    if box.already_done:
+        parts.append(f"{box.already_done} already done by an earlier run (not repeated)")
     if box.stopped:
         parts.append(f"stopped: {box.stopped}")
     return ", ".join(parts) + "."
