@@ -76,8 +76,7 @@ def decide(approval_id: str, body: Decision, store: StoreDep, user: Managers) ->
     claimed = store.update_if(
         "approvals",
         approval_id,
-        "status",
-        "pending",
+        {"status": "pending"},
         {"status": "deciding", "decided_by": user.uid, "decided_at": now_iso()},
     )
     if not claimed:

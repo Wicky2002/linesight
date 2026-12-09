@@ -7,18 +7,23 @@ POST /workflows/{id}/test      dry run on a stored day (default: yesterday): wha
 POST /workflows/{id}/activate  start listening for its trigger      /pause  stop
 POST /workflows/{id}/run       run it for real now on a day (default: yesterday), via the agent
 GET  /workflows/{id}/runs      its runs, newest first
+POST /workflows/run-due        run the scheduled workflows whose time has come, then send queued
+                               messages (#16). Cloud Scheduler calls it with X-Scheduler-Token.
 """
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError
 
 from app import audit
 from app.agents import runtime
-from app.auth import Managers, User, require
+from app.alerts.schedule import run_due
+from app.auth import Managers, User, bearer_scheme, current_user, require
 from app.config import settings
 from app.db import Store, factory_yesterday, now_iso
 from app.gemini import GeminiError
@@ -86,6 +91,40 @@ def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
     return doc
 
 
+def _scheduler_or_manager(
+    store: StoreDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)] = None,
+    x_dev_user: Annotated[str | None, Header(include_in_schema=False)] = None,
+    x_scheduler_token: Annotated[str | None, Header(description="Cloud Scheduler: the SCHEDULER_TOKEN setting")] = None,
+) -> str:
+    """Cloud Scheduler (with the shared token) or a signed-in manager. Returns who called."""
+    if x_scheduler_token is not None:
+        if settings.scheduler_token and secrets.compare_digest(x_scheduler_token, settings.scheduler_token):
+            return "scheduler"
+        raise HTTPException(401, detail={"message": "Wrong X-Scheduler-Token"})
+    return require("manager")(current_user(store, credentials, x_dev_user)).uid
+
+
+@router.post("/run-due")
+def run_due_now(store: StoreDep, caller: Annotated[str, Depends(_scheduler_or_manager)]) -> dict:
+    """Run every scheduled workflow whose time has come today, then send queued messages."""
+    result = run_due(store)
+    if not result["anything_happened"]:
+        return result  # called every minute: only real work goes in the audit log
+    audit.record(
+        store,
+        actor="system:scheduler" if caller == "scheduler" else f"user:{caller}",
+        action="workflow.run_due",
+        target="workflows",
+        details={
+            "runs": result["runs"],
+            "delivery": {k: v for k, v in result["delivery"].items() if k != "message_ids"},
+        },
+        by=None if caller == "scheduler" else caller,
+    )
+    return result
+
+
 @router.get("")
 def list_workflows(store: StoreDep, user: Readers) -> list[dict]:
     return store.query("workflows", order_by="-created_at", limit=100)
@@ -137,7 +176,10 @@ def test_workflow(workflow_id: str, store: StoreDep, user: Managers, body: DayRe
 
 def _set_status(store: Store, workflow_id: str, status: str, user: User) -> dict:
     _load(store, workflow_id)
-    doc = store.set("workflows", workflow_id, {"status": status, "updated_at": now_iso()}, merge=True)
+    changes = {"status": status, "updated_at": now_iso()}
+    if status == "active":
+        changes["activated_at"] = changes["updated_at"]  # a scheduled workflow's first run is after this
+    doc = store.set("workflows", workflow_id, changes, merge=True)
     audit.record(store, actor=user.actor, action=f"workflow.{status}", target=workflow_id)
     return doc
 
