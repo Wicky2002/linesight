@@ -2,8 +2,9 @@
 
 A line has `workers` people. Operations are grouped into stations, and every operation is
 done at exactly one station. A station is either one person doing one or more
-operations, or several people sharing one heavy operation (two operators on placket set):
-people never share a mixed group of jobs, because each would need every machine in it.
+operations, or several people sharing work on one machine type (two operators on placket
+set, or two flatlock operators doing both hems). People never share jobs on different
+machines, because each of them would need every machine.
 A station's load is its operations' SMV divided by its workers, and the line can only go
 as fast as its slowest station:
 
@@ -41,6 +42,12 @@ class Operation:
     name: str
     smv: float
     sequence: int = 0
+    machine: str | None = None  # operations on the same machine type can be shared by several people
+
+    @property
+    def machine_key(self) -> str:
+        # An operation without a machine type can only be shared on its own.
+        return self.machine.strip().lower() if self.machine and self.machine.strip() else f"op:{self.id}"
 
 
 @dataclass(frozen=True)
@@ -192,6 +199,7 @@ def _solve(
     smv = [round(op.smv * SCALE) for op in ops]
     index = {op.id: i for i, op in enumerate(ops)}
     stations = range(n_stations)
+    machines = sorted({op.machine_key for op in ops})
 
     m = cp_model.CpModel()
     x = {(o, s): m.new_bool_var(f"x_{o}_{s}") for o in range(len(ops)) for s in stations}
@@ -208,11 +216,14 @@ def _solve(
         m.add_max_equality(used[s], ops_here)
         m.add(staff[s] >= 1).only_enforce_if(used[s])
         m.add(staff[s] == 0).only_enforce_if(~used[s])
-        # Several people at a station share exactly one operation.
+        # Several people at a station share operations on one machine type only.
         shared = m.new_bool_var(f"shared_{s}")
         m.add(staff[s] >= 2).only_enforce_if(shared)
         m.add(staff[s] <= 1).only_enforce_if(~shared)
-        m.add(sum(ops_here) <= 1).only_enforce_if(shared)
+        machine_here = {k: m.new_bool_var(f"machine_{s}_{k}") for k in machines}
+        for o in range(len(ops)):
+            m.add_implication(x[o, s], machine_here[ops[o].machine_key])
+        m.add(sum(machine_here.values()) <= 1).only_enforce_if(shared)
         # Station load ÷ people ≤ cycle, written as load ≤ cycle × people.
         m.add_multiplication_equality(capacity[s], [cycle, staff[s]])
         m.add(sum(smv[o] * x[o, s] for o in range(len(ops))) <= capacity[s])
@@ -348,11 +359,15 @@ def _check_layout(
         raise LinePlanError("The current layout needs at least 1 worker at every station")
     if sum(staff) != workers:
         raise LinePlanError(f"The current layout has {sum(staff)} workers, but the line has {workers}")
-    mixed = [n for n, (group, people) in enumerate(zip(groups, staff, strict=True), start=1) if people > 1 < len(group)]
+    mixed = [
+        n
+        for n, (group, people) in enumerate(zip(groups, staff, strict=True), start=1)
+        if people > 1 and len({by_id[o].machine_key for o in group}) > 1
+    ]
     if mixed:
         raise LinePlanError(
-            f"Station(s) {mixed} in the current layout share several jobs between several people; "
-            "list each shared job as its own station"
+            f"Station(s) {mixed} in the current layout share jobs on different machines between several people; "
+            "list them as separate stations"
         )
     station = {op_id: n for n, group in enumerate(groups) for op_id in group}
     broken = [f"{a} → {b}" for a, b in precedence if station[a] > station[b]]

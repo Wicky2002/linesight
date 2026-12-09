@@ -39,7 +39,8 @@ def main() -> int:
 
     spec = json.loads(args.style.read_text())
     ops = [
-        Operation(id=o["id"], name=o["name"], smv=o["smv"], sequence=o.get("sequence", 0)) for o in spec["operations"]
+        Operation(id=o["id"], name=o["name"], smv=o["smv"], sequence=o.get("sequence", 0), machine=o.get("machine"))
+        for o in spec["operations"]
     ]
     workers = spec["workers"] if args.workers is None else args.workers
     current = spec.get("current") if workers == spec["workers"] else None

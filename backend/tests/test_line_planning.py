@@ -17,7 +17,7 @@ def ops(*smvs: float) -> list[Operation]:
 
 def sample():
     spec = json.loads(SAMPLE.read_text())
-    operations = [Operation(o["id"], o["name"], o["smv"], o["sequence"]) for o in spec["operations"]]
+    operations = [Operation(o["id"], o["name"], o["smv"], o["sequence"], o["machine"]) for o in spec["operations"]]
     return spec, operations
 
 
@@ -61,6 +61,23 @@ def test_people_share_a_heavy_operation_but_never_a_mixed_group() -> None:
             assert len(s.operation_ids) == 1
 
 
+def test_people_can_share_jobs_on_the_same_machine_type() -> None:
+    work = [
+        Operation("op-1", "Sleeve hem", 0.5, 1, "flatlock"),
+        Operation("op-2", "Bottom hem", 0.5, 2, "Flatlock "),
+        Operation("op-3", "Cuff hem", 0.5, 3, "flatlock"),
+        Operation("op-4", "Side seam", 0.5, 4, "overlock"),
+    ]
+    result = balance(work, workers=3)
+    # Two people share the three flatlock jobs (0.75 min each). All four shared by three people
+    # would be 0.667, but nobody can run the flatlock and the overlock at once.
+    assert stations(result.after) == [(("op-1", "op-2", "op-3"), 2), (("op-4",), 1)]
+    assert result.after.cycle_time_min == 0.75
+    # Two flatlock jobs on one station with two people is a valid current layout.
+    seed_like = balance(work, workers=3, current=[["op-1", "op-2", "op-3"], ["op-4"]], current_workers=[2, 1])
+    assert seed_like.moved_operation_ids == ()
+
+
 def test_every_operation_is_placed_once_and_every_person_used() -> None:
     spec, operations = sample()
     for workers in (1, 3, 6, 9, 14):
@@ -87,10 +104,11 @@ def test_sample_style_ten_operations_six_workers() -> None:
     # Before: sleeve attach + side seam on one person holds the line at 1.65 min.
     assert (result.before.bottleneck_operation_id, result.before.cycle_time_min) == ("op-05", 1.65)
     assert (result.before.pieces_per_hour, result.before.efficiency) == (36.4, 0.646)
-    # After: only side seam and label attach move, and collar attach + label is the slowest station.
-    assert result.moved_operation_ids == ("op-06", "op-09")
-    assert (result.after.bottleneck_operation_id, result.after.cycle_time_min) == ("op-03", 1.15)
-    assert (result.after.pieces_per_hour, result.after.efficiency) == (52.2, 0.928)
+    # After: two single-needle operators share collar attach, placket set and label attach.
+    assert result.moved_operation_ids == ("op-03", "op-06", "op-09")
+    assert ((("op-03", "op-04", "op-09"), 2)) in stations(result.after)
+    assert (result.after.bottleneck_operation_id, result.after.cycle_time_min) == ("op-04", 1.125)
+    assert (result.after.pieces_per_hour, result.after.efficiency) == (53.3, 0.948)
     assert result.meets_target is False
     assert result.total_smv == 6.4
 
@@ -150,7 +168,10 @@ def test_simple_layout_when_the_current_one_is_unknown() -> None:
         ({"current": [["op-1", "op-2"], ["op-3"], []]}, "no empty station"),
         ({"current": [["op-1", "op-2", "op-3"]], "current_workers": [0]}, "at least 1 worker"),
         ({"current": [["op-1", "op-2", "op-3"]], "current_workers": [2]}, "has 2 workers, but the line has 3"),
-        ({"current": [["op-1", "op-2"], ["op-3"]], "current_workers": [2, 1]}, r"Station\(s\) \[1\].*several jobs"),
+        (
+            {"current": [["op-1", "op-2"], ["op-3"]], "current_workers": [2, 1]},
+            r"Station\(s\) \[1\].*different machines",
+        ),
         (
             {"current": [["op-1", "op-3"], ["op-2"]], "workers": 2, "precedence": [("op-1", "op-2"), ("op-2", "op-3")]},
             "breaks the precedence rules: op-2 → op-3",
@@ -188,9 +209,10 @@ def test_template_names_the_bottleneck_and_the_change(sample_result) -> None:
 
     assert text == (
         "Before, Sleeve attach at station 4 held the line back at 1.65 minutes a piece, so the line made "
-        "about 36 an hour. The new plan moves Side seam and Label attach to share the work more evenly. "
-        "Collar attach is now the slowest job, at 1.15 minutes a piece, so output goes from about 36 to 52 "
-        "an hour with the same 6 people. That is still short of the target of 55 an hour."
+        "about 36 an hour. The new plan moves Collar attach, Side seam and Label attach to share the work more "
+        "evenly. Also, station 3 gets 2 people. Placket set is now the slowest job, at 1.13 minutes a piece, so "
+        "output goes from about 36 to 53 an hour with the same 6 people. That is still short of the target of 55 "
+        "an hour."
     )
 
 
@@ -218,7 +240,7 @@ def test_gemini_gets_names_and_numbers_not_ids(sample_result) -> None:
     assert text == "Sleeve attach held the line back."
     assert model == "test-model"
     assert "op-0" not in seen["prompt"]
-    assert '"slowest_job": "Collar attach"' in seen["prompt"]
+    assert '"slowest_job": "Placket set"' in seen["prompt"]
     assert "Never name or judge individual workers" in seen["system"]
 
 
@@ -269,8 +291,8 @@ def test_facts_cover_before_after_and_moves(sample_result) -> None:
     result, operations = sample_result
     data = facts(result, {op.id: op.name for op in operations})
     assert data["before"]["pieces_per_hour"] == 36
-    assert data["after"]["pieces_per_hour"] == 52
-    assert data["jobs_that_move"] == ["Side seam", "Label attach"]
+    assert data["after"]["pieces_per_hour"] == 53
+    assert data["jobs_that_move"] == ["Collar attach", "Side seam", "Label attach"]
     assert data["before"]["stations"][3] == {
         "station": 4,
         "jobs": ["Sleeve attach", "Side seam"],
