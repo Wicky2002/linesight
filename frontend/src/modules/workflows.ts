@@ -102,6 +102,7 @@ export type Approval = {
 export type AuditEntry = {
   id: string
   actor: string
+  actor_name?: string
   action: string
   target: string
   details?: Record<string, unknown>
@@ -110,6 +111,25 @@ export type AuditEntry = {
   by?: string | null
   date?: string
   created_at: string
+}
+
+const ACTOR_KINDS: Record<string, string> = { ai: 'AI', agent: 'Agent', system: 'System', safety: 'Safety check', approval: 'Approval' }
+
+/** "ai:time_study" -> "AI · time study"; a person's display name when the API sent one. */
+export function actorLabel(a: Pick<AuditEntry, 'actor' | 'actor_name'>): string {
+  if (a.actor_name) return a.actor_name
+  const [kind, rest] = a.actor.split(':', 2)
+  if (kind === 'user') return 'A user'
+  const k = ACTOR_KINDS[kind] ?? kind
+  return rest ? `${k} · ${rest.replace(/_/g, ' ')}` : k
+}
+
+/** "quality.offline_upload" -> "Quality: offline upload". */
+export function actionLabel(action: string): string {
+  const [area, ...rest] = action.split('.')
+  const what = rest.join(' ').replace(/_/g, ' ')
+  const a = area.replace(/_/g, ' ')
+  return `${a.charAt(0).toUpperCase()}${a.slice(1)}${what ? `: ${what}` : ''}`
 }
 
 export const EXAMPLE_REQUESTS = [
@@ -135,11 +155,7 @@ const now = () => new Date().toISOString()
 
 export async function draftWorkflow(request: string): Promise<Result<Workflow>> {
   try {
-    return await apiOrMock<Workflow>('/workflows/draft', json({ request }), () => ({
-      ...(sampleDraft as Workflow),
-      request,
-      created_at: now(),
-    }))
+    return await apiOrMock<Workflow>('/workflows/draft', json({ request }), () => ({ ...(sampleDraft as Workflow), request, created_at: now() }))
   } catch (err) {
     if (err instanceof ApiError && err.status === 422) {
       const d = err.detail as { unsupported?: string[] } | null
@@ -157,22 +173,8 @@ export function testWorkflow(id: string, date?: string): Promise<Result<DryRun>>
   return apiOrMock<DryRun>(`/workflows/${id}/test`, json(date ? { date } : {}), () => ({ ...(sampleTest as DryRun), workflow_id: id }))
 }
 
-export type ReplayDay = {
-  date: string
-  fired: number
-  had_data: boolean
-  items: { at: string | null; line_id: string | null; reason: string }[]
-}
-export type Replay = {
-  from: string
-  to: string
-  days: number
-  fired_total: number
-  days_fired: number
-  days_with_data: number
-  by_day: ReplayDay[]
-  summary: string
-}
+export type ReplayDay = { date: string; fired: number; had_data: boolean; items: { at: string | null; line_id: string | null; reason: string }[] }
+export type Replay = { from: string; to: string; days: number; fired_total: number; days_fired: number; days_with_data: number; by_day: ReplayDay[]; summary: string }
 
 /** Dry run on each of the last `days` days. Real API only: a sample history would mislead. */
 export function replayWorkflow(id: string, days = 30): Promise<Replay> {
@@ -189,16 +191,12 @@ export function runWorkflow(id: string): Promise<Result<WorkflowRun>> {
 }
 
 export function listRuns(id: string): Promise<Result<WorkflowRun[]>> {
-  return apiOrMock<WorkflowRun[]>(`/workflows/${id}/runs`, {}, () =>
-    (sampleRuns as WorkflowRun[]).map((r) => ({ ...r, workflow_id: id })),
-  )
+  return apiOrMock<WorkflowRun[]>(`/workflows/${id}/runs`, {}, () => (sampleRuns as WorkflowRun[]).map((r) => ({ ...r, workflow_id: id })))
 }
 
 export function listApprovals(status: 'pending' | 'all'): Promise<Result<Approval[]>> {
   const q = status === 'pending' ? 'pending' : ''
-  return apiOrMock<Approval[]>(`/approvals?status=${q}`, {}, () =>
-    (sampleApprovals as Approval[]).filter((a) => status === 'all' || a.status === 'pending'),
-  )
+  return apiOrMock<Approval[]>(`/approvals?status=${q}`, {}, () => (sampleApprovals as Approval[]).filter((a) => status === 'all' || a.status === 'pending'))
 }
 
 export function decideApproval(ap: Approval, decision: 'approve' | 'reject', note: string): Promise<Result<Approval>> {
@@ -229,12 +227,7 @@ export const TOOL_LABELS: Record<string, string> = {
   schedule_time_studies: 'Schedule time studies',
 }
 
-export const KIND_LABELS: Record<string, string> = {
-  hold_batch: 'Hold batch',
-  send_email: 'Send email',
-  move_workers: 'Move workers',
-  line_plan: 'New line plan',
-}
+export const KIND_LABELS: Record<string, string> = { hold_batch: 'Hold batch', send_email: 'Send email', move_workers: 'Move workers', line_plan: 'New line plan' }
 
 /** "When: …\nIf: …" → [{label: 'When', text: '…'}] */
 export function summaryLines(summary: string): { label: string; text: string }[] {

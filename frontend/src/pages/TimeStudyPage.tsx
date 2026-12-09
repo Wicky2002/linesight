@@ -6,9 +6,9 @@ import { VoiceReview } from '../components/VoiceReview'
 import { ColumnChart } from '../components/charts'
 import { getStyleOperations, type Operation } from '../modules/linePlanning'
 import { runTimeStudy, updateTimeStudy, type TimeStudy } from '../modules/timeStudy'
+import { LineSelect, StyleSelect } from '../components/pickers'
 
 const FPS_OPTIONS = [1, 2, 5]
-const LINES = ['L1', 'L2']
 
 export function TimeStudyPage() {
   const [video, setVideo] = useState<File | null>(null)
@@ -104,7 +104,7 @@ export function TimeStudyPage() {
             <div className="form-row">
               <label>
                 <span className="field-label">Style</span>
-                <input value={styleId} onChange={(e) => setStyleId(e.target.value)} required />
+                <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
                 <span className="field-label">Operation</span>
@@ -118,11 +118,7 @@ export function TimeStudyPage() {
               </label>
               <label>
                 <span className="field-label">Line</span>
-                <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
-                  {LINES.map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
-                </select>
+                <LineSelect value={lineId} onChange={setLineId} />
               </label>
             </div>
             <div className="form-row">
@@ -160,9 +156,7 @@ export function TimeStudyPage() {
           {!study && <p className="empty">Upload a video to see each cycle and the SMV.</p>}
           {study && (
             <>
-              {study.check_by_hand && (
-                <p className="notice">Gemini wasn't sure about this video. Check the cycles by hand before using the SMV.</p>
-              )}
+              {study.check_by_hand && <p className="notice">Gemini wasn't sure about this video. Check the cycles by hand before using the SMV.</p>}
               <div className="stats">
                 <Stat
                   label="SMV"
@@ -171,12 +165,7 @@ export function TimeStudyPage() {
                 />
                 <Stat label="Cycles used" value={`${kept.length} / ${study.cycles.length}`} hint={`median ${study.median_cycle_s.toFixed(1)} s`} />
                 <Stat label="Observed time" value={`${(study.observed_min * 60).toFixed(2)} s`} hint={`${study.observed_min.toFixed(3)} min`} />
-                <Stat
-                  label="Unusual cycles"
-                  value={flagged.length}
-                  tone={flagged.length ? 'check' : undefined}
-                  hint={`${Math.round(study.confidence * 100)}% confidence`}
-                />
+                <Stat label="Unusual cycles" value={flagged.length} tone={flagged.length ? 'check' : undefined} hint={`${Math.round(study.confidence * 100)}% confidence`} />
               </div>
               <div className="row">
                 <label className="row small">

@@ -2,8 +2,9 @@
  * Shared building blocks for every module screen. Keep module-specific UI in the
  * page files so parallel PRs don't collide here.
  */
-import type { ReactNode } from 'react'
-import { useObjectUrl } from './helpers'
+import { useState, type ReactNode } from 'react'
+import { UploadIcon } from './icons'
+import { fileSize, useObjectUrl } from './helpers'
 import type { Source } from '../api/client'
 import { Sparkline } from './charts'
 
@@ -127,26 +128,78 @@ function DeltaText({ pct, goodWhenUp, vs }: Delta) {
   )
 }
 
-/** File input with an image/video preview. */
+/** A drop zone for one or more files: click to choose, or drag them onto it. */
+export function DropZone({
+  accept,
+  multiple = false,
+  hint,
+  files,
+  onFiles,
+}: {
+  accept: string
+  multiple?: boolean
+  hint: string
+  files: File[]
+  onFiles: (files: File[]) => void
+}) {
+  const [over, setOver] = useState(false)
+  const kind = accept.startsWith('video') ? 'video' : multiple ? 'photos' : 'photo'
+  return (
+    <div
+      className={`dropzone ${over ? 'over' : ''} ${files.length ? 'has-file' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        const dropped = Array.from(e.dataTransfer.files)
+        if (dropped.length) onFiles(multiple ? dropped : dropped.slice(0, 1))
+      }}
+    >
+      <input type="file" accept={accept} multiple={multiple} onChange={(e) => onFiles(Array.from(e.target.files ?? []))} />
+      <UploadIcon size={18} />
+      {files.length === 0 ? (
+        <span>
+          <strong>Choose a {kind}</strong> <span className="muted">or drop it here · {hint}</span>
+        </span>
+      ) : files.length === 1 ? (
+        <span>
+          <strong>{files[0].name}</strong> <span className="muted">· {fileSize(files[0].size)} · click to change</span>
+        </span>
+      ) : (
+        <span>
+          <strong>{files.length} photos</strong> <span className="muted">· {fileSize(files.reduce((n, f) => n + f.size, 0))} · click to change</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** One file with an image/video preview. */
 export function FileField({
   label,
   accept,
   file,
   onChange,
+  hint = accept.startsWith('video') ? 'MP4, MOV or WebM' : 'JPG or PNG',
 }: {
   label: string
   accept: string
   file: File | null
   onChange: (f: File | null) => void
+  hint?: string
 }) {
   const url = useObjectUrl(file)
   return (
-    <label className="file-field">
+    <div className="file-field">
       <span className="field-label">{label}</span>
-      <input type="file" accept={accept} onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
+      <DropZone accept={accept} hint={hint} files={file ? [file] : []} onFiles={(f) => onChange(f[0] ?? null)} />
       {file && url && file.type.startsWith('image/') && <img src={url} alt={file.name} className="preview" />}
       {file && url && file.type.startsWith('video/') && <video src={url} className="preview" controls muted />}
-    </label>
+    </div>
   )
 }
 

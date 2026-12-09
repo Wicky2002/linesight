@@ -5,14 +5,16 @@ import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Sta
 import { pct, useObjectUrl } from '../components/helpers'
 import { AnnotatedImage, Ruler } from '../components/AnnotatedImage'
 import { POINT_LABELS, checkGarment, decideBatch, getAqlPlan, listBatches, type AqlPlan, type Batch, type MeasurementCheck } from '../modules/measurement'
+import { LineSelect, StyleSelect } from '../components/pickers'
+import { useLineName } from '../components/useCatalog'
 
-const LINES = ['L1', 'L2']
 const SIZES = ['M', 'L']
 const COLORS: Record<string, string> = { pass: '#1f7a4d', fail: '#c0362c', check_by_hand: '#9a6100' }
 /** Share of pieces that must pass (styles.batch_pass_threshold in the seed). */
 const PASS_THRESHOLD = 0.9
 
 export function MeasurementPage() {
+  const lineName = useLineName()
   const { user } = useAuth()
   const canDecide = user?.role === 'manager' || user?.role === 'merchandiser' || user?.role === 'admin'
 
@@ -100,15 +102,11 @@ export function MeasurementPage() {
             <div className="form-row">
               <label>
                 <span className="field-label">Style</span>
-                <input value={styleId} onChange={(e) => setStyleId(e.target.value)} required />
+                <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
                 <span className="field-label">Line</span>
-                <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
-                  {LINES.map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
-                </select>
+                <LineSelect value={lineId} onChange={setLineId} />
               </label>
               <label>
                 <span className="field-label">Size</span>
@@ -139,8 +137,8 @@ export function MeasurementPage() {
             </div>
             {shownPlan && (
               <p className="muted small">
-                ISO 2859-1, level II: lot {shownPlan.lot_size} is code {shownPlan.code_letter}. Check {shownPlan.sample_size} pieces; reject at{' '}
-                {shownPlan.major.reject} major (AQL {shownPlan.major.aql}) or {shownPlan.minor.reject} minor (AQL {shownPlan.minor.aql}).
+                ISO 2859-1, level II: lot {shownPlan.lot_size} is code {shownPlan.code_letter}. Check {shownPlan.sample_size} pieces; reject at {shownPlan.major.reject} major (AQL{' '}
+                {shownPlan.major.aql}) or {shownPlan.minor.reject} minor (AQL {shownPlan.minor.aql}).
               </p>
             )}
             <div className="row">
@@ -166,7 +164,10 @@ export function MeasurementPage() {
           {check && (
             <>
               {check.check_by_hand && (
-                <p className="notice">Measure this one by hand{check.reasons.length ? `: ${check.reasons.join('; ')}` : '.'}</p>
+                <p className="notice">
+                  Measure this one by hand
+                  {check.reasons.length ? `: ${check.reasons.join('; ')}` : '.'}
+                </p>
               )}
               {check.batch?.aql && (
                 <p className={check.batch.aql.verdict === 'reject' ? 'notice' : 'explain'}>
@@ -214,9 +215,7 @@ export function MeasurementPage() {
                 {check.measurements.map((m) => (
                   <tr key={m.point}>
                     <td>{POINT_LABELS[m.point] ?? m.point}</td>
-                    <td className="num">
-                      {m.value_cm !== null ? `${m.value_cm.toFixed(1)}${m.uncertainty_cm ? ` ± ${m.uncertainty_cm.toFixed(1)}` : ''} cm` : '—'}
-                    </td>
+                    <td className="num">{m.value_cm !== null ? `${m.value_cm.toFixed(1)}${m.uncertainty_cm ? ` ± ${m.uncertainty_cm.toFixed(1)}` : ''} cm` : '—'}</td>
                     <td className="num">{m.spec_cm.toFixed(1)} cm</td>
                     <td className="num">{m.diff_cm !== null ? `${m.diff_cm > 0 ? '+' : ''}${m.diff_cm.toFixed(1)} cm` : '—'}</td>
                     <td className="num">±{m.tolerance_cm.toFixed(1)} cm</td>
@@ -226,9 +225,7 @@ export function MeasurementPage() {
                         ? ` (moved ${(m.value_cm - m.gemini_cm > 0 ? '+' : '') + (m.value_cm - m.gemini_cm).toFixed(1)} cm)`
                         : ''}
                     </td>
-                    <td>
-                      {m.too_close ? <Pill tone="check">Too close to call</Pill> : <Verdict value={m.result} />}
-                    </td>
+                    <td>{m.too_close ? <Pill tone="check">Too close to call</Pill> : <Verdict value={m.result} />}</td>
                   </tr>
                 ))}
               </tbody>
@@ -236,8 +233,8 @@ export function MeasurementPage() {
           </div>
           {check.notes && <p className="explain">{check.notes}</p>}
           <p className="muted small">
-            ± is the 95% band from how sharp each edge is and how well the mat markers fit. Each end is moved to the garment's edge when one is clear. When
-            the band crosses a tolerance limit, a person measures that point.
+            ± is the 95% band from how sharp each edge is and how well the mat markers fit. Each end is moved to the garment's edge when one is clear. When the band crosses a
+            tolerance limit, a person measures that point.
           </p>
         </Card>
       )}
@@ -267,10 +264,13 @@ export function MeasurementPage() {
                   <td>
                     <strong>{b.id}</strong>
                   </td>
-                  <td>{b.line_id}</td>
+                  <td>{lineName(b.line_id)}</td>
                   <td>{b.size}</td>
                   <td className="num">
-                    {pct(b.pass_rate, 0)} <span className="muted small">({b.pieces_passed}/{b.pieces_measured})</span>
+                    {pct(b.pass_rate, 0)}{' '}
+                    <span className="muted small">
+                      ({b.pieces_passed}/{b.pieces_measured})
+                    </span>
                   </td>
                   <td className="small">
                     {b.failed_points.map((f) => `${POINT_LABELS[f.point] ?? f.point} ${f.worst_cm} cm (spec ${f.spec_cm} ±${f.tolerance_cm})`).join('; ') || '—'}
@@ -281,7 +281,9 @@ export function MeasurementPage() {
                   <td>
                     {b.status === 'measuring' ? (
                       <span className="small muted">
-                        {b.aql ? `Check ${b.aql.more_to_check} more (AQL: ${b.majors ?? 0} major, ${b.minors ?? 0} minor)` : `${b.pieces_measured} of ${b.sample_size ?? 5} measured`}
+                        {b.aql
+                          ? `Check ${b.aql.more_to_check} more (AQL: ${b.majors ?? 0} major, ${b.minors ?? 0} minor)`
+                          : `${b.pieces_measured} of ${b.sample_size ?? 5} measured`}
                       </span>
                     ) : b.ship_decision === 'pending' && canDecide ? (
                       <div className="row">
@@ -304,8 +306,8 @@ export function MeasurementPage() {
           </table>
         </div>
         <p className="muted small">
-          A batch passes when at least {pct(PASS_THRESHOLD, 0)} of its pieces are within tolerance on every point, or, when it has a lot size, by AQL (ISO
-          2859-1, level II, 2.5 major / 4.0 minor): rejected as soon as a count reaches the reject number, accepted once the sample is done.
+          A batch passes when at least {pct(PASS_THRESHOLD, 0)} of its pieces are within tolerance on every point, or, when it has a lot size, by AQL (ISO 2859-1, level II, 2.5
+          major / 4.0 minor): rejected as soon as a count reaches the reject number, accepted once the sample is done.
         </p>
       </Card>
     </>

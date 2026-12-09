@@ -148,11 +148,11 @@ export function WorkflowsPage() {
                 required
               />
             </label>
-            <div className="row small">
-              <span className="muted">Try:</span>
+            <div className="chips">
+              <span className="muted small">Examples</span>
               {EXAMPLE_REQUESTS.map((ex) => (
-                <button type="button" key={ex} className="btn btn-sm btn-ghost" onClick={() => setRequest(ex)}>
-                  “{ex}”
+                <button type="button" key={ex} className="chip" onClick={() => setRequest(ex)}>
+                  {ex}
                 </button>
               ))}
             </div>
@@ -227,7 +227,14 @@ export function WorkflowsPage() {
         )}
 
         {dryRun && (
-          <Card title="Test on yesterday's data" aside={<span className="muted small">{dryRun.date} · {dryRun.events_checked} events checked</span>}>
+          <Card
+            title="Test on yesterday's data"
+            aside={
+              <span className="muted small">
+                {dryRun.date} · {dryRun.events_checked} events checked
+              </span>
+            }
+          >
             <p className="explain" style={{ marginTop: 0 }}>
               {dryRun.summary} Nothing was sent.
             </p>
@@ -358,7 +365,11 @@ function ReplayCard({ replay }: { replay: Replay }) {
   return (
     <ChartCard
       title={`Replay: last ${replay.days} days`}
-      aside={<span className="muted small">{dayLabel(replay.from)} – {dayLabel(replay.to)}</span>}
+      aside={
+        <span className="muted small">
+          {dayLabel(replay.from)} – {dayLabel(replay.to)}
+        </span>
+      }
       table={{ head: ['Day', 'Times fired'], rows: replay.by_day.map((d) => [dayLabel(d.date, true), d.had_data ? d.fired : 'no data']) }}
     >
       <div className="stats" style={{ marginBottom: '0.5rem' }}>

@@ -1,3 +1,4 @@
+import { useLineName } from '../components/useCatalog'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage } from '../api/client'
 import { useAuth } from '../auth/useAuth'
@@ -47,6 +48,7 @@ export function ProductionPage() {
 }
 
 function OutputCard() {
+  const lineName = useLineName()
   const date = factoryDay()
   const [rows, setRows] = useState<LineOutput[] | null>(null)
   const [line, setLine] = useState('')
@@ -93,7 +95,10 @@ function OutputCard() {
   }
 
   return (
-    <Card title="Hourly output" aside={<span className="muted small">today · {date}</span>}>
+    <Card
+      title="Hourly output"
+      aside={<span className="muted small">Today · {new Date(`${date}T00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</span>}
+    >
       <p className="card-sub">Record the pieces each line finished in each hour. A workflow can re-plan a line that stays behind.</p>
       <ErrorNote error={error} />
       <form className="inline-form" onSubmit={(e) => void submit(e)}>
@@ -107,7 +112,9 @@ function OutputCard() {
             }}
           >
             {rows?.map((r) => (
-              <option key={r.line_id}>{r.line_id}</option>
+              <option key={r.line_id} value={r.line_id}>
+                {lineName(r.line_id)}
+              </option>
             ))}
           </select>
         </label>
@@ -142,13 +149,17 @@ function OutputCard() {
                 <div key={r.line_id}>
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.25rem' }}>
                     <h3>
-                      {r.line_id} <span className="muted small">· {formatNum(r.total)} pieces in {r.hours.length} h</span>
+                      {lineName(r.line_id)}{' '}
+                      <span className="muted small">
+                        · {formatNum(r.total)} pieces in {r.hours.length} h
+                      </span>
                     </h3>
                     {r.hours.length > 0 && (behind ? <Pill tone="check">{behind} h behind</Pill> : <Pill tone="pass">On target</Pill>)}
                   </div>
                   {r.hours.length === 0 ? (
-                    <div className="chart-empty" style={{ height: 150 }}>
-                      No counts recorded yet today{target ? ` · target ${target}/hr` : ''}
+                    <div className="chart-empty" style={{ height: 64 }}>
+                      No counts recorded yet today
+                      {target ? ` · target ${target}/hr` : ''}
                     </div>
                   ) : (
                     <ColumnChart
@@ -186,7 +197,7 @@ function OutputCard() {
                     const target = r.last_hour.target_per_hour
                     return (
                       <tr key={r.line_id}>
-                        <th>{r.line_id}</th>
+                        <th>{lineName(r.line_id)}</th>
                         {HOURS.map((h) => (
                           <td key={h} className={`num ${by[h] !== undefined && isBehind(by[h], target) ? 'text-fail' : ''}`}>
                             {by[h] ?? '—'}
