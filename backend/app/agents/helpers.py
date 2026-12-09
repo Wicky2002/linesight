@@ -304,10 +304,13 @@ def buyer_update_text(store: Store, style_id: str, day: str) -> tuple[str, str]:
     lines = [f"Dear {style.get('buyer') or 'buyer'} team,", "", f"Update on {style.get('name', style_id)} for {day}:"]
     if stats["inspections"]:
         lines.append(f"- Inline quality: {stats['inspections']} pieces checked, defect rate {stats['defect_rate']}%.")
-    if batches:
-        held = [b["id"] for b in batches if b.get("status") == "fail"]
-        passed = len(batches) - len(held)
-        text = f"- Final measurement: {passed} of {len(batches)} batches within your size chart."
+    judged = [b for b in batches if b.get("status") in ("pass", "fail")]
+    if judged:
+        held = [b["id"] for b in judged if b.get("status") == "fail"]
+        passed = len(judged) - len(held)
+        text = f"- Final measurement: {passed} of {len(judged)} batches within your size chart."
+        if len(judged) < len(batches):
+            text += f" {len(batches) - len(judged)} more still being measured."
         if held:
             text += f" Batch {', '.join(held)} is held for re-checking and will not ship until it passes."
         lines.append(text)

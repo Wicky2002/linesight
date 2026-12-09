@@ -185,7 +185,8 @@ def test_buyer_update_is_a_draft_built_from_the_days_data(store) -> None:
         "",
         f"Update on Men's pique polo for {day}:",
         "- Inline quality: 72 pieces checked, defect rate 5.6%.",
-        "- Final measurement: 2 of 3 batches within your size chart. Batch B-102 is held for re-checking "
+        "- Final measurement: 2 of 3 batches within your size chart. 1 more still being measured. "
+        "Batch B-102 is held for re-checking "
         "and will not ship until it passes.",
     ]
     assert doc["gmail_draft"] is False  # Gmail is not set up in tests
