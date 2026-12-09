@@ -16,6 +16,8 @@ export type LineSummary = {
   pieces_per_hour: number | null
   target_per_hour: number | null
   efficiency: number | null
+  /** 'plan' = from the line's approved line plan (no live piece counter) */
+  output_source?: 'plan' | null
   bottleneck_operation_id: string | null
   bottleneck_operation: string | null
   inspections: number

@@ -84,9 +84,14 @@ export function DashboardPage() {
 
       <div className="stats">
         <Stat
-          label="Output now"
+          label={lines.some((l) => l.output_source === 'plan') ? 'Planned output' : 'Output now'}
           value={target ? `${output.toFixed(0)} / hr` : '—'}
-          hint={<>target {target} / hr {sample(sources?.production)}</>}
+          hint={
+            <>
+              target {target} / hr{lines.some((l) => l.output_source === 'plan') ? ' · from the approved line plans' : ''}{' '}
+              {sample(sources?.production)}
+            </>
+          }
           tone={target && output < target * 0.8 ? 'check' : undefined}
         />
         <Stat
