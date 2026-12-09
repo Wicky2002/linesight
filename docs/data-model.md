@@ -60,27 +60,54 @@ Yesterday in the seed: Line 1 has 36 inspections with 3 fails, so its defect rat
 | machine | string | `single needle`, `overlock`, `flatlock` |
 | smv | number | standard minute value (updated from time studies) |
 
-### time_studies (#1, #2)
+### time_studies (#1, #2, #4)
+Written by `POST /time-study`, updated by `PATCH /time-study/{id}`. The video itself is never stored.
+
 | field | type | notes |
 |---|---|---|
 | style_id, operation_id, line_id | string | |
-| date, created_at | string | |
+| operation | string | operation name, for display |
+| date, created_at, updated_at | string | |
+| by | string | → users; the engineer who ran it |
 | fps | number | Gemini sampling rate used |
-| cycles | array | `{index, start_s, end_s}` |
-| observed_min, rating, allowance, smv | number | rating 1.10 = 110 % |
-| flags | string[] | unusual cycles |
-| check_by_hand | bool | |
+| video_seconds | number | clip length |
+| cycles | array | `{index, start_s, end_s, duration_s, complete, flag, flag_reason, excluded, elements[]}` |
+| cycles[].flag | string \| null | `slow` · `fast`: more than 25 % from the median or outside 1.5 × IQR |
+| cycles[].elements | array | `{name, start_s, end_s, duration_s}`; name is `Pick up` · `Align` · `Sew` · `Aside` · `Other` |
+| excluded_cycles | int[] | cycle indexes left out of the SMV |
+| median_cycle_s | number | over every timed cycle |
+| observed_min, basic_min | number | mean of the kept cycles; × rating |
+| rating, allowance | number | rating 1.10 = 110 %, allowance 0.15 = 15 % |
+| smv | number \| null | minutes, 2 decimals; null when no cycle is left to time |
+| flags | string[] | one plain sentence per unusual cycle |
+| check_by_hand | bool | true when Gemini's answer needs a person, or there is no SMV |
+| reasons | string[] | why a person should check |
+| ai_check_by_hand, ai_reasons | bool, string[] | Gemini's part of the above, kept so a PATCH can recompute |
+| confidence, notes, model, elapsed_s | | from Gemini |
 | video_deleted | bool | must be true once timing is done |
 
-### line_plans (#3)
+### line_plans (#3, #4)
+Written by `POST /line-plan` as a draft; managers decide with `POST /line-plan/{id}/decision`.
+The latest approved plan for a line and style is the "before" of the next plan, when it still fits.
+
 | field | type | notes |
 |---|---|---|
-| style_id, line_id, date | string | |
-| target_per_hour, pieces_per_hour | int | |
-| assignments | array | `{station, operation_ids[], workers}` |
-| bottleneck_operation_id | string | |
-| explanation | string | Gemini's plain-language reason |
-| status | string | `draft` · `approved` |
+| style_id, line_id, date, created_at | string | |
+| by | string | → users |
+| workers, total_smv | number | |
+| operations | array | `{id, name, smv, machine}` as planned |
+| before, after | map | `{assignments[], bottleneck_station, bottleneck_operation_id, cycle_time_min, efficiency, pieces_per_hour}` |
+| before_source | string | `given` (the latest approved plan) · `simple` (jobs split in order) |
+| moved_operation_ids | string[] | operations that change station |
+| target_per_hour | int \| null | |
+| meets_target | bool \| null | |
+| assignments | array | the new plan: `{station, operation_ids[], workers, smv, load_min}`. Several workers share jobs on one machine type only |
+| bottleneck_operation_id | string | the new plan's |
+| pieces_per_hour | int | the new plan's, rounded half up |
+| explanation | string | Gemini's plain-language reason (a template when Gemini is unavailable) |
+| model, solver, optimal | | `model` is null when the template wrote the explanation |
+| status | string | `draft` → `approved` · `rejected` |
+| decided_by, decided_at, note | string | |
 
 ### inspections (#6)
 Written by `POST /quality/check`. The seed writes yesterday's.

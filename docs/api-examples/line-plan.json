@@ -1,0 +1,247 @@
+{
+  "created_at": "2026-12-09T04:30:00+00:00",
+  "style_id": "ST-1042",
+  "line_id": "L1",
+  "date": "2026-12-09",
+  "by": "u-eng",
+  "operations": [
+    {
+      "id": "op-01",
+      "name": "Shoulder join",
+      "smv": 0.45,
+      "machine": "overlock"
+    },
+    {
+      "id": "op-02",
+      "name": "Collar attach",
+      "smv": 0.85,
+      "machine": "single needle"
+    },
+    {
+      "id": "op-03",
+      "name": "Placket set",
+      "smv": 1.1,
+      "machine": "single needle"
+    },
+    {
+      "id": "op-04",
+      "name": "Sleeve attach",
+      "smv": 0.95,
+      "machine": "overlock"
+    },
+    {
+      "id": "op-05",
+      "name": "Side seam",
+      "smv": 0.7,
+      "machine": "overlock"
+    },
+    {
+      "id": "op-06",
+      "name": "Sleeve hem",
+      "smv": 0.5,
+      "machine": "flatlock"
+    },
+    {
+      "id": "op-07",
+      "name": "Bottom hem",
+      "smv": 0.55,
+      "machine": "flatlock"
+    },
+    {
+      "id": "op-08",
+      "name": "Label attach",
+      "smv": 0.3,
+      "machine": "single needle"
+    }
+  ],
+  "workers": 6,
+  "total_smv": 5.4,
+  "target_per_hour": 60,
+  "before": {
+    "assignments": [
+      {
+        "station": 1,
+        "operation_ids": [
+          "op-01",
+          "op-02"
+        ],
+        "workers": 1,
+        "smv": 1.3,
+        "load_min": 1.3
+      },
+      {
+        "station": 2,
+        "operation_ids": [
+          "op-03",
+          "op-04"
+        ],
+        "workers": 1,
+        "smv": 2.05,
+        "load_min": 2.05
+      },
+      {
+        "station": 3,
+        "operation_ids": [
+          "op-05"
+        ],
+        "workers": 1,
+        "smv": 0.7,
+        "load_min": 0.7
+      },
+      {
+        "station": 4,
+        "operation_ids": [
+          "op-06"
+        ],
+        "workers": 1,
+        "smv": 0.5,
+        "load_min": 0.5
+      },
+      {
+        "station": 5,
+        "operation_ids": [
+          "op-07"
+        ],
+        "workers": 1,
+        "smv": 0.55,
+        "load_min": 0.55
+      },
+      {
+        "station": 6,
+        "operation_ids": [
+          "op-08"
+        ],
+        "workers": 1,
+        "smv": 0.3,
+        "load_min": 0.3
+      }
+    ],
+    "bottleneck_station": 2,
+    "bottleneck_operation_id": "op-03",
+    "cycle_time_min": 2.05,
+    "efficiency": 0.439,
+    "pieces_per_hour": 29.3
+  },
+  "after": {
+    "assignments": [
+      {
+        "station": 1,
+        "operation_ids": [
+          "op-02",
+          "op-03"
+        ],
+        "workers": 2,
+        "smv": 1.95,
+        "load_min": 0.975
+      },
+      {
+        "station": 2,
+        "operation_ids": [
+          "op-04"
+        ],
+        "workers": 1,
+        "smv": 0.95,
+        "load_min": 0.95
+      },
+      {
+        "station": 3,
+        "operation_ids": [
+          "op-05"
+        ],
+        "workers": 1,
+        "smv": 0.7,
+        "load_min": 0.7
+      },
+      {
+        "station": 4,
+        "operation_ids": [
+          "op-01",
+          "op-06"
+        ],
+        "workers": 1,
+        "smv": 0.95,
+        "load_min": 0.95
+      },
+      {
+        "station": 5,
+        "operation_ids": [
+          "op-07",
+          "op-08"
+        ],
+        "workers": 1,
+        "smv": 0.85,
+        "load_min": 0.85
+      }
+    ],
+    "bottleneck_station": 1,
+    "bottleneck_operation_id": "op-03",
+    "cycle_time_min": 0.975,
+    "efficiency": 0.923,
+    "pieces_per_hour": 61.5
+  },
+  "before_source": "simple",
+  "moved_operation_ids": [
+    "op-01",
+    "op-03",
+    "op-08"
+  ],
+  "meets_target": true,
+  "optimal": true,
+  "assignments": [
+    {
+      "station": 1,
+      "operation_ids": [
+        "op-02",
+        "op-03"
+      ],
+      "workers": 2,
+      "smv": 1.95,
+      "load_min": 0.975
+    },
+    {
+      "station": 2,
+      "operation_ids": [
+        "op-04"
+      ],
+      "workers": 1,
+      "smv": 0.95,
+      "load_min": 0.95
+    },
+    {
+      "station": 3,
+      "operation_ids": [
+        "op-05"
+      ],
+      "workers": 1,
+      "smv": 0.7,
+      "load_min": 0.7
+    },
+    {
+      "station": 4,
+      "operation_ids": [
+        "op-01",
+        "op-06"
+      ],
+      "workers": 1,
+      "smv": 0.95,
+      "load_min": 0.95
+    },
+    {
+      "station": 5,
+      "operation_ids": [
+        "op-07",
+        "op-08"
+      ],
+      "workers": 1,
+      "smv": 0.85,
+      "load_min": 0.85
+    }
+  ],
+  "bottleneck_operation_id": "op-03",
+  "pieces_per_hour": 62,
+  "explanation": "With the jobs simply split in order, Placket set would hold the line back at 2.05 minutes a piece, about 29 an hour. In the balanced plan Placket set is the slowest job, at 0.98 minutes a piece, so the line makes about 62 an hour with 6 people.",
+  "model": null,
+  "solver": "OR-Tools CP-SAT",
+  "status": "draft",
+  "id": "lp_demo_001"
+}
