@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.config import settings
@@ -77,7 +78,7 @@ def facts(result: BalanceResult, names: dict[str, str]) -> dict[str, Any]:
             "slowest_job": names[p.bottleneck_operation_id],
             "slowest_station": p.bottleneck_station,
             "minutes_per_piece": p.cycle_time_min,
-            "pieces_per_hour": round(p.pieces_per_hour),
+            "pieces_per_hour": int(_round(p.pieces_per_hour, 0)),
         }
 
     given = result.before_source == "given"
@@ -94,21 +95,25 @@ def facts(result: BalanceResult, names: dict[str, str]) -> dict[str, Any]:
 
 def template(result: BalanceResult, names: dict[str, str]) -> str:
     before, after = result.before, result.after
-    held = names[before.bottleneck_operation_id]
+    held, slowest = names[before.bottleneck_operation_id], names[after.bottleneck_operation_id]
+    before_min, after_min = _round(before.cycle_time_min, 2), _round(after.cycle_time_min, 2)
+    before_hour, after_hour = _round(before.pieces_per_hour, 0), _round(after.pieces_per_hour, 0)
+    short = f"That is still short of the target of {result.target_per_hour} an hour."
+
     if result.before_source != "given":
         sentences = [
             f"With the jobs simply split in order, {held} would hold the line back at "
-            f"{before.cycle_time_min:.2f} minutes a piece, about {before.pieces_per_hour:.0f} an hour.",
-            f"In the balanced plan {names[after.bottleneck_operation_id]} is the slowest job, at "
-            f"{after.cycle_time_min:.2f} minutes a piece, so the line makes about {after.pieces_per_hour:.0f} "
-            f"an hour with {_people(result.workers)}.",
+            f"{before_min} minutes a piece, about {before_hour} an hour.",
+            f"In the balanced plan {slowest} is the slowest job, at {after_min} minutes a piece, "
+            f"so the line makes about {after_hour} an hour with {_people(result.workers)}.",
         ]
         if result.meets_target is False:
-            sentences.append(f"That is still short of the target of {result.target_per_hour} an hour.")
+            sentences.append(short)
         return " ".join(sentences)
+
     sentences = [
         f"Before, {held} at station {before.bottleneck_station} held the line back at "
-        f"{before.cycle_time_min:.2f} minutes a piece, so the line made about {before.pieces_per_hour:.0f} an hour."
+        f"{before_min} minutes a piece, so the line made about {before_hour} an hour."
     ]
     staffing = []
     for s in after.assignments:
@@ -125,12 +130,11 @@ def template(result: BalanceResult, names: dict[str, str]) -> str:
     if not result.moved_operation_ids and not staffing:
         sentences.append("The current layout is already as even as it can be, so nothing moves.")
     sentences.append(
-        f"{names[after.bottleneck_operation_id]} is now the slowest job, at {after.cycle_time_min:.2f} minutes "
-        f"a piece, so output goes from about {before.pieces_per_hour:.0f} to {after.pieces_per_hour:.0f} an hour "
-        f"with the same {_people(result.workers)}."
+        f"{slowest} is now the slowest job, at {after_min} minutes a piece, so output goes from about "
+        f"{before_hour} to {after_hour} an hour with the same {_people(result.workers)}."
     )
     if result.meets_target is False:
-        sentences.append(f"That is still short of the target of {result.target_per_hour} an hour.")
+        sentences.append(short)
     return " ".join(sentences)
 
 
@@ -148,6 +152,12 @@ def _trim(text: str) -> str:
     cut = text[:MAX_CHARS]
     end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
     return cut[: end + 1] if end > 0 else cut.rsplit(" ", 1)[0] + "…"
+
+
+def _round(value: float, places: int) -> str:
+    """Half up, as people round (1.125 → 1.13, 52.5 → 53); format() would give 1.12 and 52."""
+    step = Decimal(1).scaleb(-places)
+    return str(Decimal(str(value)).quantize(step, rounding=ROUND_HALF_UP))
 
 
 def _people(n: int) -> str:
