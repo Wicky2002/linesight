@@ -7,6 +7,13 @@ GET  /measurement/{id}             any role
 GET  /batches?date=&line_id=       any role
 GET  /batches/{id}                 any role
 POST /batches/{id}/decision        managers and merchandisers: {"ship_decision": "ship" | "hold"}
+GET  /aql/plan?lot_size=&aql_major=&aql_minor=   any role: the ISO 2859-1 sample size and Ac/Re
+
+Batches are judged one of two ways:
+- AQL (ISO 2859-1, level II): when the check gives `lot_size`, or the style has `inspection: "aql"`
+  (lot size from `default_lot_size`). Each garment is a major, minor or no defect (app/measurement/aql.py);
+  the batch is rejected as soon as a count reaches Re, accepted once the sample is done.
+- Pass rate: otherwise, `sample_size` garments and the style's `batch_pass_threshold`.
 
 The photo is not stored; the corrected mat image with the points drawn comes back once,
 as a data URL. Size charts come from the style document (`size_chart`, `tolerance_cm`).
@@ -26,6 +33,7 @@ from app import audit
 from app.agents import runtime
 from app.auth import AnyRole, Inspectors, User, require
 from app.db import Doc, Store, factory_today, now_iso
+from app.measurement import aql, snap
 from app.measurement.points import measure_garment
 from app.measurement.spec import SizeChart, check_garment
 from app.routers import StoreDep
@@ -68,6 +76,7 @@ def _add_to_batch(
     threshold: float,
     sample_size: int,
     garment: dict[str, Any],
+    lot: dict[str, Any] | None = None,
 ) -> Doc:
     """Add one checked garment to its batch. Retries if another check updated the batch at the same moment."""
     for _ in range(5):
@@ -93,6 +102,8 @@ def _add_to_batch(
                     "created_at": now_iso(),
                 },
             )
+        # A batch keeps how it started: AQL with its lot, or pass rate.
+        lot = batch.get("lot") if batch.get("pieces_measured") else lot
         if (batch.get("style_id"), batch.get("size")) != (style_id, size):
             have = f"{batch.get('style_id')} size {batch.get('size')}"
             raise HTTPException(409, detail={"message": f"Batch {batch_id} is {have}, not {style_id} size {size}"})
@@ -113,8 +124,19 @@ def _add_to_batch(
                 }
         pass_rate = round(passed / measured, 3)
         sample = int(batch.get("sample_size") or sample_size)
-        # Pieces sent to a hand check count as not passed until someone measures them.
-        status = "measuring" if measured < sample else ("pass" if pass_rate >= threshold else "fail")
+        extra: dict[str, Any] = {}
+        if lot:
+            sev = garment.get("severity", "none")
+            majors = int(batch.get("majors", 0)) + (sev == "major")
+            minors = int(batch.get("minors", 0)) + (sev == "minor")
+            judged = aql.judge(lot["lot_size"], measured - by_hand, majors, minors, lot["aql_major"], lot["aql_minor"])
+            # Hand-check pieces are not judged until someone measures them: they don't count as inspected.
+            status = {"continue": "measuring", "accept": "pass", "reject": "fail"}[judged.verdict]
+            sample = judged.sample_size
+            extra = {"lot": lot, "majors": majors, "minors": minors, "aql": judged.to_dict(), "sample_size": sample}
+        else:
+            # Pieces sent to a hand check count as not passed until someone measures them.
+            status = "measuring" if measured < sample else ("pass" if pass_rate >= threshold else "fail")
         updated = store.update_if(
             "batches",
             batch_id,
@@ -127,6 +149,7 @@ def _add_to_batch(
                 "failed_points": list(failed.values()),
                 "status": status,
                 "measured_at": now_iso(),
+                **extra,
             },
         )
         if updated:
@@ -144,6 +167,8 @@ async def measurement_check(
     store: StoreDep,
     user: Inspectors,
     background: BackgroundTasks,
+    lot_size: Annotated[int | None, Form(ge=2, le=1_000_000)] = None,
+    visual_defect: Annotated[Literal["none", "minor", "major"], Form()] = "none",
 ) -> dict:
     style = store.get("styles", style_id)
     if not style:
@@ -166,11 +191,21 @@ async def measurement_check(
     result = measure_garment(image, names)
     points = result.points
     found = {m.name: m for m in points.measurements} if points else {}
+    # Too close to call: the value ± its uncertainty straddles a tolerance limit, so a person measures it.
+    too_close = [
+        n
+        for n, m in found.items()
+        if m.status == "ok"
+        and m.uncertainty_cm
+        and snap.crosses_limit(
+            m.length_cm, chart.measurements[n].target, chart.measurements[n].tolerance, m.uncertainty_cm
+        )
+    ]
     spec = check_garment(
         "g",
         {n: (found[n].length_cm if n in found else None) for n in names},
         chart,
-        source_status={n: (found[n].status if n in found else "check_by_hand") for n in names},
+        source_status={n: ("check_by_hand" if n not in found or n in too_close else found[n].status) for n in names},
     )
     rows = []
     for c in spec.measurements:
@@ -185,15 +220,33 @@ async def measurement_check(
                 "result": c.status,
                 "confidence": m.confidence if m else 0.0,
                 "points": [list(m.p1), list(m.p2)] if m else [],
+                "uncertainty_cm": m.uncertainty_cm if m else None,
+                "snapped": list(m.snapped) if m else [False, False],
+                "gemini_cm": m.gemini_length_cm if m else None,
+                "too_close": c.name in too_close,
             }
         )
     reasons = [result.message] if result.status != "ok" else []
+    reasons += [
+        f"{r['point'].replace('_', ' ')} {r['value_cm']} ± {r['uncertainty_cm']} cm is too close to "
+        f"{r['spec_cm']} ± {r['tolerance_cm']} to call: measure it by hand"
+        for r in rows
+        if r["too_close"]
+    ]
     reasons += [
         f"{r['point'].replace('_', ' ')} {r['value_cm']} cm vs {r['spec_cm']} ± {r['tolerance_cm']}"
         for r in rows
         if r["result"] == "fail"
     ]
     confidences = [r["confidence"] for r in rows if r["points"]]
+    lot = _lot_settings(style, lot_size)
+    severity = (
+        aql.classify(rows, float(style.get("minor_band", 0.5)), visual_defect)
+        if spec.status != "check_by_hand"
+        else "pending"
+    )
+    if visual_defect != "none":
+        reasons.append(f"{visual_defect} visual defect noted by the inspector")
     doc = store.add(
         "measurements",
         {
@@ -211,6 +264,8 @@ async def measurement_check(
             "reasons": reasons,
             "model": points.model if points else None,
             "inspector_id": user.uid,
+            "severity": severity,
+            "visual_defect": visual_defect,
         },
         prefix="ms",
     )
@@ -223,6 +278,7 @@ async def measurement_check(
         chart.ship_pass_rate_threshold,
         int(style.get("batch_sample_size") or DEFAULT_SAMPLE_SIZE),
         doc,
+        lot,
     )
     audit.record(
         store,
@@ -237,6 +293,36 @@ async def measurement_check(
     if batch["status"] in ("pass", "fail"):
         background.add_task(runtime.trigger_event, store, "batch.measured", batch_id, user.uid)
     return {**doc, "annotated_image": _data_url(points.annotated_bgr if points else None), "batch": batch}
+
+
+def _lot_settings(style: Doc, lot_size: int | None) -> dict[str, Any] | None:
+    """AQL settings for a new batch, or None to judge it by pass rate."""
+    if lot_size is None and style.get("inspection") != "aql":
+        return None
+    size = lot_size or int(style.get("default_lot_size") or 0)
+    if size < 2:
+        return None
+    return {
+        "lot_size": size,
+        "aql_major": str(style.get("aql_major", "2.5")),
+        "aql_minor": str(style.get("aql_minor", "4.0")),
+    }
+
+
+@router.get("/aql/plan")
+def aql_plan(user: AnyRole, lot_size: int, aql_major: str = "2.5", aql_minor: str = "4.0") -> dict:
+    try:
+        status = aql.judge(lot_size, 0, 0, 0, aql_major, aql_minor)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"message": str(exc)}) from exc
+    return {
+        "lot_size": lot_size,
+        "code_letter": aql.code_letter(lot_size),
+        "sample_size": status.sample_size,
+        "major": status.major,
+        "minor": status.minor,
+        "aqls": list(aql.AQLS),
+    }
 
 
 @router.get("/measurement/{measurement_id}")

@@ -23,6 +23,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from app.db import FACTORY_TZ, Doc, Store
 from app.insights import add_working_days
+from app.measurement import aql
 
 STYLE_ID = "ST-1042"
 LINES = ("L1", "L2")
@@ -220,6 +221,32 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
         b["pass_rate"] = round(b["pieces_passed"] / b["pieces_measured"], 3)
         b["status"] = "pass" if b["pass_rate"] >= styles[0]["batch_pass_threshold"] else "fail"
         b["ship_decision"] = "ship" if b["status"] == "pass" else "pending"
+    # A lot judged by AQL (ISO 2859-1), half way through its sample: the inspector is told how many more to check.
+    lot = {"lot_size": 280, "aql_major": "2.5", "aql_minor": "4.0"}
+    judged = aql.judge(lot["lot_size"], 14, 1, 1, lot["aql_major"], lot["aql_minor"])
+    batches.append(
+        {
+            "id": "B-104",
+            "line_id": "L2",
+            "size": "M",
+            "style_id": STYLE_ID,
+            "date": yday_s,
+            "pieces_measured": 14,
+            "pieces_passed": 12,
+            "pieces_check_by_hand": 0,
+            "failed_points": [{"point": "body_length", "spec_cm": 72.0, "tolerance_cm": 1.0, "worst_cm": 74.1}],
+            "pass_rate": round(12 / 14, 3),
+            "lot": lot,
+            "majors": 1,
+            "minors": 1,
+            "aql": judged.to_dict(),
+            "sample_size": judged.sample_size,
+            "status": "measuring",
+            "ship_decision": "pending",
+            "measured_at": _iso(yday, 16, 10),
+            "created_at": _iso(yday, 15, 40),
+        }
+    )
 
     approvals = [
         {
@@ -249,6 +276,11 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
             },
             "tolerance_cm": 1.0,
             "batch_pass_threshold": 0.9,
+            # Judged the way the buyer's QA does: ISO 2859-1 AQL, 2.5 major / 4.0 minor, usual lot 280.
+            "inspection": "aql",
+            "default_lot_size": 280,
+            "aql_major": "2.5",
+            "aql_minor": "4.0",
             "golden_sample_image": None,
             "created_at": seeded_at,
         }

@@ -5,6 +5,9 @@ Nothing is sent or changed. Rules:
   With no conditions they fire once for the factory; with conditions they are checked per line.
 - inspection.completed replays that day's inspections in time order and fires when the
   line's running defect rate first crosses the condition (and again only after it drops back).
+  A defect_rate condition with `hours` looks only at the line's inspections in the last N hours.
+  repeat_defect counts the line's last failed pieces in a row that share a defect type and a
+  likely step (passed pieces in between do not break the run: a worn needle misses now and then).
 - batch.measured checks each batch measured that day on its own.
 - output.logged replays the day's hourly counts per line and fires when the average over the
   condition's hours first drops past it (and again only after it recovers).
@@ -19,7 +22,7 @@ from __future__ import annotations
 
 import operator
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.db import Doc, Store, factory_yesterday
@@ -53,11 +56,53 @@ def line_stats(inspections: list[Doc], batches: list[Doc]) -> dict[str, Any]:
     }
 
 
+def _key(c: Condition) -> str:
+    if c.metric == "output_vs_target":
+        return f"output_vs_target:{c.hours or 1}"
+    if c.metric == "defect_rate" and c.hours:
+        return f"defect_rate:{c.hours}"
+    return c.metric
+
+
+def repeat_run(failed_in_order: list[Doc]) -> dict[str, Any]:
+    """How many of the latest failed pieces in a row share a defect type and a likely step."""
+    if not failed_in_order:
+        return {"count": 0, "defect": None, "operation_id": None}
+    last = failed_in_order[-1]
+    op = last.get("likely_operation_id")
+    best = {"count": 0, "defect": None, "operation_id": op}
+    for kind in {d["type"] for d in last.get("defects", [])}:
+        n = 0
+        for ins in reversed(failed_in_order):
+            if ins.get("likely_operation_id") != op or kind not in {d["type"] for d in ins.get("defects", [])}:
+                break
+            n += 1
+        if n > best["count"]:
+            best = {"count": n, "defect": kind, "operation_id": op}
+    return best
+
+
+def _window_rates(wf: Workflow, inspections: list[Doc], until: str | None = None) -> dict[str, Any]:
+    """defect_rate over the last N hours (N from the workflow's conditions), ending at `until` or the last one."""
+    out: dict[str, Any] = {}
+    hours_used = {c.hours for c in wf.conditions if c.metric == "defect_rate" and c.hours}
+    if not hours_used or not inspections:
+        return out
+    end = datetime.fromisoformat(until or inspections[-1]["created_at"])
+    for h in hours_used:
+        start = end - timedelta(hours=h)
+        recent = [i for i in inspections if start < datetime.fromisoformat(i["created_at"]) <= end]
+        stats = line_stats(recent, [])
+        out[f"defect_rate:{h}"] = stats["defect_rate"]
+        out[f"inspections:{h}"] = stats["inspections"]
+    return out
+
+
 def _holds(c: Condition, metrics: dict[str, Any]) -> bool:
     if c.metric == "batch_status":
         statuses = metrics.get("batch_statuses", [])
         return any(_CMP[c.op](s, c.status) for s in statuses)
-    key = f"output_vs_target:{c.hours or 1}" if c.metric == "output_vs_target" else c.metric
+    key = _key(c)
     v = metrics.get(key)
     return v is not None and _CMP[c.op](v, c.value)
 
@@ -82,6 +127,15 @@ def _reason(wf: Workflow, metrics: dict[str, Any]) -> str:
             parts.append(
                 f"output {per} pieces/hour over the last {c.hours or 1} h = {v}% of target ({c.op} {c.value:g}%)"
             )
+        elif c.metric == "repeat_defect":
+            v = metrics.get("repeat_defect")
+            what = (metrics.get("repeat_kind") or "defect").replace("_", " ")
+            at = metrics.get("repeat_operation_id") or "an unknown step"
+            parts.append(f"{v} failed pieces in a row with {what} from {at} ({c.op} {c.value:g})")
+        elif c.metric == "defect_rate" and c.hours:
+            v = metrics.get(_key(c))
+            n = metrics.get(f"inspections:{c.hours}")
+            parts.append(f"defect rate {v}% over the last {c.hours} h ({n} pieces) ({c.op} {c.value:g}%)")
         else:
             v = metrics.get(c.metric)
             parts.append(f"{c.metric.replace('_', ' ')} {v}% ({c.op} {c.value:g}%)")
@@ -181,10 +235,16 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
             note = ""
         else:
             for lid in line_ids:
+                line_ins = [i for i in inspections if i["line_id"] == lid]
+                run_ = repeat_run([i for i in line_ins if i.get("result") == "fail"])
                 metrics = {
                     **report[lid],
                     "batch_statuses": [b["status"] for b in batches if b["line_id"] == lid],
                     **_output_metrics(wf, store, lid, day),
+                    **_window_rates(wf, line_ins, f"{day}T23:59:59"),
+                    "repeat_defect": run_["count"],
+                    "repeat_kind": run_["defect"],
+                    "repeat_operation_id": run_["operation_id"],
                 }
                 if _all_hold(wf, metrics, lid):
                     reason = _reason(wf, metrics)
@@ -205,7 +265,15 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
         for ins in inspections:
             lid = ins["line_id"]
             running.setdefault(lid, []).append(ins)
-            metrics = line_stats(running[lid], [])
+            run_ = repeat_run([i for i in running[lid] if i.get("result") == "fail"])
+            metrics = {
+                **line_stats(running[lid], []),
+                **_window_rates(wf, running[lid]),
+                # A passed piece leaves the run as it is, so it neither fires nor resets the rule.
+                "repeat_defect": run_["count"],
+                "repeat_kind": run_["defect"],
+                "repeat_operation_id": run_["operation_id"],
+            }
             now = _all_hold(wf, metrics, lid)
             if not wf.conditions:  # self-filtering tools: every failed piece, never a passed one
                 now = now and ins.get("result") == "fail"

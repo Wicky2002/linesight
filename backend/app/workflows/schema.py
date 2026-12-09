@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 
 Role = Literal["manager", "supervisor", "inspector", "engineer", "merchandiser", "maintenance"]
 EventName = Literal["inspection.completed", "batch.measured", "output.logged", "style.started"]
-Metric = Literal["defect_rate", "batch_pass_rate", "batch_status", "output_vs_target"]
+Metric = Literal["defect_rate", "batch_pass_rate", "batch_status", "output_vs_target", "repeat_defect"]
 Comparator = Literal[">", ">=", "<", "<=", "==", "!="]
 BatchStatus = Literal["pass", "fail", "check_by_hand"]
 DataSource = Literal["inspections", "batches", "line_plans", "time_studies", "output_logs", "orders", "operations"]
@@ -76,12 +76,14 @@ assert set(TOOLS) == set(ToolName.__args__)
 
 # Which metrics make sense for which event. Scheduled workflows may use any metric.
 EVENT_METRICS: dict[str, set[str]] = {
-    "inspection.completed": {"defect_rate"},
+    "inspection.completed": {"defect_rate", "repeat_defect"},
     "batch.measured": {"batch_pass_rate", "batch_status"},
     "output.logged": {"output_vs_target"},
     "style.started": set(),
 }
-NUMERIC_METRICS = {"defect_rate", "batch_pass_rate", "output_vs_target"}
+NUMERIC_METRICS = {"defect_rate", "batch_pass_rate", "output_vs_target", "repeat_defect"}
+# Metrics that may look back over the last `hours` hours instead of the whole day so far.
+WINDOWED_METRICS = {"defect_rate", "output_vs_target"}
 # Tools that decide for themselves what to say, so a workflow with no conditions may use them on an
 # event: find_cause only looks at failed pieces, check_shipments only reports orders at risk.
 SELF_FILTERING = {"find_cause", "check_shipments", "schedule_time_studies"}
@@ -121,21 +123,38 @@ class Trigger(BaseModel):
 class Condition(BaseModel):
     metric: Metric
     op: Comparator
-    value: float | None = Field(None, description="Numeric metrics; percentages are 0-100")
+    value: float | None = Field(
+        None, description="Numeric metrics; percentages are 0-100; repeat_defect is a count of failed pieces (2-20)"
+    )
     status: BatchStatus | None = Field(None, description="batch_status only")
     line_id: str | None = Field(None, description="Limit to one line; empty means every line")
-    hours: int | None = Field(None, ge=1, le=8, description="output_vs_target only: hours averaged (default 1)")
+    hours: int | None = Field(
+        None,
+        ge=1,
+        le=8,
+        description="output_vs_target: hours averaged (default 1); defect_rate: look at the last N hours only "
+        "(empty = the whole day so far)",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Condition:
         if self.metric in NUMERIC_METRICS:
             if self.value is None:
                 raise ValueError(f"{self.metric} needs a numeric value")
-            top = 200 if self.metric == "output_vs_target" else 100
-            if not 0 <= self.value <= top:
-                raise ValueError(f"{self.metric} is a percentage between 0 and {top}")
+            if self.metric == "repeat_defect":
+                if not 2 <= self.value <= 20 or self.value != int(self.value):
+                    raise ValueError("repeat_defect is a whole number of failed pieces between 2 and 20")
+                if self.op not in (">=", "=="):
+                    self.op = ">="
+            else:
+                top = 200 if self.metric == "output_vs_target" else 100
+                if not 0 <= self.value <= top:
+                    raise ValueError(f"{self.metric} is a percentage between 0 and {top}")
             self.status = None
-            self.hours = (self.hours or 1) if self.metric == "output_vs_target" else None
+            if self.metric == "output_vs_target":
+                self.hours = self.hours or 1
+            elif self.metric not in WINDOWED_METRICS:
+                self.hours = None
         else:
             if self.status is None:
                 raise ValueError("batch_status needs status: pass, fail or check_by_hand")
@@ -203,7 +222,11 @@ class Workflow(BaseModel):
         # Data the workflow touches, so the manager sees it in the review.
         needed = set(self.reads)
         for c in self.conditions:
-            needed.add({"defect_rate": "inspections", "output_vs_target": "output_logs"}.get(c.metric, "batches"))
+            needed.add(
+                {"defect_rate": "inspections", "repeat_defect": "inspections", "output_vs_target": "output_logs"}.get(
+                    c.metric, "batches"
+                )
+            )
         if self.trigger.event == "inspection.completed":
             needed.add("inspections")
         if self.trigger.event == "batch.measured":
@@ -256,7 +279,10 @@ def gemini_schema() -> dict:
                                 "value": {"type": "number"},
                                 "status": {"type": "string", "enum": list(BATCH_STATUSES)},
                                 "line_id": s,
-                                "hours": {"type": "integer", "description": "output_vs_target: hours averaged"},
+                                "hours": {
+                                    "type": "integer",
+                                    "description": "output_vs_target: hours averaged; defect_rate: last N hours",
+                                },
                             },
                             "required": ["metric", "op"],
                         },
