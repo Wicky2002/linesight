@@ -1,8 +1,9 @@
 """GET /dashboard/summary: one call for the manager dashboard (#23).
 
 Per line, for one factory day:
-- output: from the line's approved line plan (LineSight has no live piece counter, so
-  `output_source` says "plan"); efficiency = total SMV / (workers × bottleneck load).
+- output: the hourly piece counts supervisors recorded that day (`output_source` "counter",
+  plus `pieces_today` and `hours_counted`); with no counts, the approved line plan's rate
+  (`output_source` "plan"). efficiency = total SMV / (workers × bottleneck load), from the plan.
 - quality: that day's inline inspections (defect rate, most common defect and its step).
 - final check: that day's measured batches.
 Plus the number of approvals waiting for a person.
@@ -17,6 +18,7 @@ from fastapi import APIRouter, Query
 
 from app.auth import AnyRole
 from app.db import Doc, Store, factory_today, now_iso
+from app.insights import output as output_mod
 from app.routers import StoreDep
 from app.workflows.dry_run import line_stats
 
@@ -71,6 +73,8 @@ def summarize(store: Store, day: str) -> dict[str, Any]:
         plan = _current_plan(store, lid, style_id)
         out = plan_output(plan, ops) if plan else {"pieces_per_hour": None, "efficiency": None}
         bottleneck = out.get("bottleneck_operation_id")
+        pieces_today, hours_counted = output_mod.day_total(store, lid, day)
+        counted = hours_counted > 0
 
         line_insp = [i for i in inspections if i.get("line_id") == lid]
         stats = line_stats(line_insp, [b for b in batches if b.get("line_id") == lid])
@@ -87,10 +91,13 @@ def summarize(store: Store, day: str) -> dict[str, Any]:
                 "line_id": lid,
                 "name": line.get("name", lid),
                 "style_id": style_id,
-                "pieces_per_hour": out["pieces_per_hour"],
+                "pieces_per_hour": round(pieces_today / hours_counted, 1) if counted else out["pieces_per_hour"],
+                "planned_pieces_per_hour": out["pieces_per_hour"],
+                "pieces_today": pieces_today if counted else None,
+                "hours_counted": hours_counted,
                 "target_per_hour": plan.get("target_per_hour") if plan else None,
                 "efficiency": out["efficiency"],
-                "output_source": "plan" if plan else None,
+                "output_source": "counter" if counted else ("plan" if plan else None),
                 "line_plan_id": plan["id"] if plan else None,
                 "bottleneck_operation_id": bottleneck,
                 "bottleneck_operation": ops.get(bottleneck, {}).get("name") if bottleneck else None,

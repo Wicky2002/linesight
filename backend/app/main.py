@@ -24,6 +24,7 @@ from app.routers import (
     dashboard,
     line_planning,
     measurement,
+    production,
     quality,
     styles,
     time_study,
@@ -111,5 +112,6 @@ for module in (
     agents,
     audit,
     dashboard,
+    production,
 ):
     app.include_router(module.router)

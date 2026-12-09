@@ -27,6 +27,7 @@ from app import audit, gemini
 from app.auth import AnyRole, Engineers
 from app.config import settings
 from app.db import Doc, Store, factory_today, now_iso
+from app.insights import study_tasks
 from app.routers import StoreDep
 from app.time_study.gemini import MAX_FPS, MIN_FPS, TimeStudyError, VideoTiming, analyze_video
 from app.time_study.smv import DEFAULT_ALLOWANCE, DEFAULT_RATING, NoAcceptedCyclesError, compute_smv
@@ -88,6 +89,7 @@ async def create_time_study(
     )
     _apply_smv(doc, excluded=[], rating=rating, allowance=allowance)
     doc = store.add("time_studies", doc, prefix="ts")
+    study_tasks.close_for_study(store, doc)
     audit.record(
         store,
         actor="ai:time_study",
