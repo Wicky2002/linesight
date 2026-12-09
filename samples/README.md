@@ -1,6 +1,6 @@
 # Samples
 
-- `videos/`: 1–2 minute clips of one operation, phone held still, **no faces**. Name them `<style>-<operation>.mp4` and add stopwatch times in `videos/stopwatch.csv`.
+- `videos/`: 1–2 minute clips of one operation, phone held still, **no faces**. Name them `<style>-<operation>.mp4` and add stopwatch times in `videos/stopwatch.csv`. `python backend/scripts/eval_time_study.py` then compares Gemini with them and writes `docs/results.md` (#5); Gemini's answers are kept in `videos/results/`.
 - `photos/`: golden samples and test pieces for the quality check, plus garment-on-mat photos for measurement. Add tape-measure readings in `photos/tape.csv`.
 - `mat/`: the printable ArUco measuring mat (PDF) and its marker layout.
 
