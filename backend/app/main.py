@@ -21,6 +21,7 @@ from app.routers import (
     approvals,
     audit,
     auth,
+    dashboard,
     line_planning,
     measurement,
     quality,
@@ -81,5 +82,17 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "linesight-api", "version": __version__}
 
 
-for module in (auth, styles, time_study, line_planning, quality, measurement, workflows, approvals, agents, audit):
+for module in (
+    auth,
+    styles,
+    time_study,
+    line_planning,
+    quality,
+    measurement,
+    workflows,
+    approvals,
+    agents,
+    audit,
+    dashboard,
+):
     app.include_router(module.router)
