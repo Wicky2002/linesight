@@ -1,7 +1,7 @@
 # LineSight dev helper for Windows PowerShell.
 #   .\scripts\dev.ps1 setup     # create venv + install backend and frontend deps
 #   .\scripts\dev.ps1           # run backend (:8000) and frontend (:5173) together
-#   .\scripts\dev.ps1 test | lint | smoke
+#   .\scripts\dev.ps1 test | lint | smoke | seed
 param([string]$Task = "dev")
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -25,5 +25,6 @@ switch ($Task) {
     Push-Location (Join-Path $Root "frontend"); npm run lint; npx tsc -b; Pop-Location
   }
   "smoke" { & "$Bin\python.exe" (Join-Path $Root "backend\scripts\smoke_gemini.py") }
-  default { Write-Host "Unknown task '$Task'. Use: setup | dev | test | lint | smoke" }
+  "seed"  { & "$Bin\python.exe" (Join-Path $Root "backend\scripts\seed.py") }
+  default { Write-Host "Unknown task '$Task'. Use: setup | dev | test | lint | smoke | seed" }
 }

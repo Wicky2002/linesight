@@ -1,0 +1,240 @@
+{
+  "id": "ts_demo_001",
+  "style_id": "ST-1042",
+  "operation_id": "op-08",
+  "operation": "Label attach",
+  "line_id": "L1",
+  "fps": 2,
+  "video_seconds": 137.1,
+  "cycles": [
+    {
+      "index": 1,
+      "start_s": 1.5,
+      "end_s": 16.7,
+      "duration_s": 15.2,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.0
+        },
+        {
+          "name": "Position label",
+          "duration_s": 3.8
+        },
+        {
+          "name": "Sew",
+          "duration_s": 6.9
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.5
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "start_s": 17.1,
+      "end_s": 33.0,
+      "duration_s": 15.9,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.2
+        },
+        {
+          "name": "Position label",
+          "duration_s": 4.0
+        },
+        {
+          "name": "Sew",
+          "duration_s": 7.1
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.6
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "start_s": 33.4,
+      "end_s": 55.8,
+      "duration_s": 22.4,
+      "flag": "slow",
+      "flag_reason": "Operator re-positioned the label twice",
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 4.5
+        },
+        {
+          "name": "Position label",
+          "duration_s": 5.6
+        },
+        {
+          "name": "Sew",
+          "duration_s": 10.1
+        },
+        {
+          "name": "Aside",
+          "duration_s": 2.2
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "start_s": 56.2,
+      "end_s": 71.2,
+      "duration_s": 15.0,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.0
+        },
+        {
+          "name": "Position label",
+          "duration_s": 3.8
+        },
+        {
+          "name": "Sew",
+          "duration_s": 6.7
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.5
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "start_s": 71.6,
+      "end_s": 87.2,
+      "duration_s": 15.6,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.1
+        },
+        {
+          "name": "Position label",
+          "duration_s": 3.9
+        },
+        {
+          "name": "Sew",
+          "duration_s": 7.0
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.6
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "start_s": 87.6,
+      "end_s": 103.7,
+      "duration_s": 16.1,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.2
+        },
+        {
+          "name": "Position label",
+          "duration_s": 4.0
+        },
+        {
+          "name": "Sew",
+          "duration_s": 7.3
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.6
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "start_s": 104.1,
+      "end_s": 119.5,
+      "duration_s": 15.4,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.1
+        },
+        {
+          "name": "Position label",
+          "duration_s": 3.9
+        },
+        {
+          "name": "Sew",
+          "duration_s": 6.9
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.5
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "start_s": 119.9,
+      "end_s": 135.7,
+      "duration_s": 15.8,
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false,
+      "elements": [
+        {
+          "name": "Pick up",
+          "duration_s": 3.2
+        },
+        {
+          "name": "Position label",
+          "duration_s": 4.0
+        },
+        {
+          "name": "Sew",
+          "duration_s": 7.0
+        },
+        {
+          "name": "Aside",
+          "duration_s": 1.6
+        }
+      ]
+    }
+  ],
+  "median_cycle_s": 15.7,
+  "observed_min": 0.2737,
+  "rating": 1.0,
+  "allowance": 0.15,
+  "smv": 0.315,
+  "flags": [
+    "Cycle 3 is 42% slower than the median"
+  ],
+  "check_by_hand": false,
+  "confidence": 0.86,
+  "model": "gemini-flash-latest",
+  "notes": "8 complete cycles found. Cycle 3 is much slower than the others.",
+  "video_deleted": true
+}
