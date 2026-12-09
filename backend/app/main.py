@@ -68,6 +68,23 @@ if settings.auth_mode == "dev":
 
 app.middleware("http")(time_study.reject_oversized_uploads)
 
+
+class StripApiPrefix:
+    """Accept /api/... too: Firebase Hosting forwards /api/** to Cloud Run without removing the prefix."""
+
+    def __init__(self, app_):
+        self.app = app_
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path", "")
+            if path == "/api" or path.startswith("/api/"):
+                scope = {**scope, "path": path[4:] or "/", "raw_path": (path[4:] or "/").encode()}
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(StripApiPrefix)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
