@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import type { Role } from '../auth/roles'
-import { Card, ErrorNote, PageHeader, Pill, Spinner, type Tone } from '../components/ui'
+import { Card, ErrorNote, PageHeader, Pill, Spinner, Stat, type Tone } from '../components/ui'
+import { ColumnChart } from '../components/charts'
+import { dayLabel, formatNum } from '../components/chartMath'
 import { factoryDay } from '../modules/dashboard'
 import {
   HOURS,
@@ -91,11 +93,9 @@ function OutputCard() {
 
   return (
     <Card title="Hourly output" aside={<span className="muted small">today · {date}</span>}>
-      <p className="explain" style={{ marginTop: 0 }}>
-        Record the pieces each line finished in each hour. A workflow can re-plan a line that stays behind.
-      </p>
+      <p className="card-sub">Record the pieces each line finished in each hour. A workflow can re-plan a line that stays behind.</p>
       <ErrorNote error={error} />
-      <form className="row" onSubmit={(e) => void submit(e)}>
+      <form className="inline-form" onSubmit={(e) => void submit(e)}>
         <label>
           Line{' '}
           <select
@@ -131,37 +131,77 @@ function OutputCard() {
       {!rows ? (
         <Spinner label="Loading…" />
       ) : (
-        <table style={{ marginTop: '0.75rem' }}>
-          <thead>
-            <tr>
-              <th>Line</th>
-              {HOURS.map((h) => (
-                <th key={h}>{hourLabel(h)}</th>
-              ))}
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
+        <>
+          <div className="grid grid-2" style={{ marginTop: '1rem', marginBottom: 0 }}>
             {rows.map((r) => {
               const by = Object.fromEntries(r.hours.map((h) => [h.hour, h.pieces]))
               const target = r.last_hour.target_per_hour
+              const behind = r.hours.filter((h) => isBehind(h.pieces, target)).length
               return (
-                <tr key={r.line_id}>
-                  <th>{r.line_id}</th>
-                  {HOURS.map((h) => (
-                    <td key={h} className={by[h] !== undefined && isBehind(by[h], target) ? 'text-fail' : undefined}>
-                      {by[h] ?? '—'}
-                    </td>
-                  ))}
-                  <td>
-                    <strong>{r.total}</strong>
-                    {target ? <span className="muted small"> · target {target}/hr</span> : null}
-                  </td>
-                </tr>
+                <div key={r.line_id}>
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                    <h3>
+                      {r.line_id} <span className="muted small">· {formatNum(r.total)} pieces in {r.hours.length} h</span>
+                    </h3>
+                    {r.hours.length > 0 && (behind ? <Pill tone="check">{behind} h behind</Pill> : <Pill tone="pass">On target</Pill>)}
+                  </div>
+                  {r.hours.length === 0 ? (
+                    <div className="chart-empty" style={{ height: 150 }}>
+                      No counts recorded yet today{target ? ` · target ${target}/hr` : ''}
+                    </div>
+                  ) : (
+                    <ColumnChart
+                      labels={HOURS.map(hourLabel)}
+                      series={[{ id: r.line_id, name: 'Pieces', color: 'var(--series-1)', values: HOURS.map((h) => by[h] ?? null) }]}
+                      height={150}
+                      refLine={target ? { value: target, label: `Target ${target}/hr` } : undefined}
+                      highlight={(_, __, v) => isBehind(v, target)}
+                    />
+                  )}
+                </div>
               )
             })}
-          </tbody>
-        </table>
+          </div>
+          <details style={{ marginTop: '0.75rem' }}>
+            <summary className="small muted" style={{ cursor: 'pointer' }}>
+              Show as table
+            </summary>
+            <div className="table-wrap">
+              <table style={{ marginTop: '0.5rem' }}>
+                <thead>
+                  <tr>
+                    <th>Line</th>
+                    {HOURS.map((h) => (
+                      <th key={h} className="num">
+                        {hourLabel(h)}
+                      </th>
+                    ))}
+                    <th className="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const by = Object.fromEntries(r.hours.map((h) => [h.hour, h.pieces]))
+                    const target = r.last_hour.target_per_hour
+                    return (
+                      <tr key={r.line_id}>
+                        <th>{r.line_id}</th>
+                        {HOURS.map((h) => (
+                          <td key={h} className={`num ${by[h] !== undefined && isBehind(by[h], target) ? 'text-fail' : ''}`}>
+                            {by[h] ?? '—'}
+                          </td>
+                        ))}
+                        <td className="num">
+                          <strong>{r.total}</strong>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
       )}
     </Card>
   )
@@ -177,29 +217,79 @@ function OrdersCard() {
   }, [])
   return (
     <Card title="Orders: will they ship on time?">
-      <p className="explain" style={{ marginTop: 0 }}>
-        Each order's finish date from the pieces made a day and the final-check pass rate. A falling pass rate is used as it is now, not as last month.
-      </p>
+      <p className="card-sub">Finish date from pieces made a day × the recent final-check pass rate. A falling pass rate is used as it is now, not last month's.</p>
       <ErrorNote error={error} />
       {!orders ? (
         !error && <Spinner label="Loading…" />
       ) : orders.length === 0 ? (
         <p className="muted">No open orders.</p>
       ) : (
-        <ul className="steps">
-          {orders.map((o) => (
-            <li key={o.order_id}>
-              <span className="step-kind">
-                <Pill tone={RISK_TONE[o.risk]}>{RISK_TEXT[o.risk]}</Pill> {o.order_id}
-              </span>
-              <span>
-                <strong>{o.buyer ?? o.style_id}</strong> · {o.good_done.toLocaleString()} of {o.quantity.toLocaleString()} good pieces · due {o.due_date}
-                {o.projected_finish ? ` · finishes ${o.projected_finish}` : ''}
-              </span>
-              <span className="small muted">{o.why}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="stats" style={{ marginBottom: '0.75rem' }}>
+            <Stat label="Open orders" value={orders.length} hint={`${formatNum(orders.reduce((t, o) => t + o.quantity, 0))} pieces ordered`} />
+            <Stat
+              label="At risk"
+              value={orders.filter((o) => o.risk !== 'on_track').length}
+              tone={orders.some((o) => o.risk === 'late') ? 'fail' : orders.some((o) => o.risk === 'tight') ? 'check' : 'pass'}
+              hint={`${orders.filter((o) => o.risk === 'late').length} late · ${orders.filter((o) => o.risk === 'tight').length} tight`}
+            />
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Risk</th>
+                  <th style={{ minWidth: 180 }}>Good pieces done</th>
+                  <th className="num">Per day</th>
+                  <th className="num">Due</th>
+                  <th className="num">Finishes</th>
+                  <th className="num">Spare days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((o) => {
+                  const done = Math.min(o.good_done / o.quantity, 1)
+                  return (
+                    <tr key={o.order_id} title={o.why}>
+                      <th>
+                        {o.order_id}
+                        <div className="muted small" style={{ fontWeight: 400 }}>
+                          {o.buyer ?? o.style_id}
+                        </div>
+                      </th>
+                      <td>
+                        <Pill tone={RISK_TONE[o.risk]}>{RISK_TEXT[o.risk]}</Pill>
+                      </td>
+                      <td>
+                        <div className="progress" role="img" aria-label={`${Math.round(done * 100)}% done`}>
+                          <span style={{ width: `${done * 100}%`, background: 'var(--series-1)' }} />
+                        </div>
+                        <div className="small muted tabular" style={{ marginTop: 3 }}>
+                          {formatNum(o.good_done)} / {formatNum(o.quantity)} · {Math.round(done * 100)}%
+                        </div>
+                      </td>
+                      <td className="num">
+                        {o.pieces_per_day ? formatNum(Math.round(o.pieces_per_day)) : '—'}
+                        <div className="muted small">{o.pass_rate_used !== null ? `${Math.round(o.pass_rate_used * 100)}% pass` : ''}</div>
+                      </td>
+                      <td className="num">{dayLabel(o.due_date)}</td>
+                      <td className={`num ${o.risk === 'late' ? 'text-fail' : ''}`}>{o.projected_finish ? dayLabel(o.projected_finish) : '—'}</td>
+                      <td className="num">{o.slack_days ?? '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {orders
+            .filter((o) => o.risk !== 'on_track')
+            .map((o) => (
+              <p key={o.order_id} className="explain small">
+                <strong>{o.order_id}:</strong> {o.why}
+              </p>
+            ))}
+        </>
       )}
     </Card>
   )
@@ -243,9 +333,7 @@ function StylesCard() {
 
   return (
     <Card title="Line styles and time study tasks">
-      <p className="explain" style={{ marginTop: 0 }}>
-        Starting a new style on a line runs the "style started" workflows, e.g. scheduling a time study of each step.
-      </p>
+      <p className="card-sub">Starting a new style on a line runs the "style started" workflows, e.g. scheduling a time study of each step.</p>
       <ErrorNote error={error} />
       <table>
         <tbody>
@@ -254,7 +342,7 @@ function StylesCard() {
               <th>{l.name}</th>
               <td>{l.current_style_id ?? '—'}</td>
               <td>
-                <select value={pick[l.id] ?? ''} onChange={(e) => setPick((p) => ({ ...p, [l.id]: e.target.value }))}>
+                <select style={{ width: 'auto', minWidth: 220 }} value={pick[l.id] ?? ''} onChange={(e) => setPick((p) => ({ ...p, [l.id]: e.target.value }))}>
                   <option value="">Start a style…</option>
                   {styles
                     .filter((s) => s.id !== l.current_style_id)

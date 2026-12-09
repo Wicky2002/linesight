@@ -7,11 +7,17 @@ Per line, for one factory day:
 - quality: that day's inline inspections (defect rate, most common defect and its step).
 - final check: that day's measured batches.
 Plus the number of approvals waiting for a person.
+
+GET /dashboard/trends?days=&end=: the same numbers per day for charts, over the last `days`
+days ending `end` (default today), with totals for that period and the one before it, and
+defects by type and by step.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date as Date
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
@@ -121,3 +127,102 @@ def dashboard_summary(
     date: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
 ) -> dict[str, Any]:
     return summarize(store, date or factory_today())
+
+
+MAX_TREND_DAYS = 90
+
+
+def _period_totals(inspections: list[Doc], batches: list[Doc], outputs: list[Doc]) -> dict[str, Any]:
+    stats = line_stats(inspections, batches)
+    hours = len(outputs)
+    pieces = sum(int(o["pieces"]) for o in outputs)
+    return {
+        "pieces": pieces,
+        "per_hour": round(pieces / hours, 1) if hours else None,
+        "inspections": stats["inspections"],
+        "failed": stats["failed"],
+        "defect_rate": stats["defect_rate"],
+        "batches": stats["batches"],
+        "batch_pass_rate": stats["batch_pass_rate"],
+    }
+
+
+def _line_totals(parts: tuple[list[Doc], list[Doc], list[Doc]], line_id: str) -> dict[str, Any]:
+    ins, bat, out = ([x for x in part if x.get("line_id") == line_id] for part in parts)
+    return _period_totals(ins, bat, out)
+
+
+def _between(store: Store, collection: str, start: str, end: str) -> list[Doc]:
+    return store.query(collection, where=[("date", ">=", start), ("date", "<=", end)])
+
+
+def trends(store: Store, end: str, days: int = 30) -> dict[str, Any]:
+    days = max(1, min(days, MAX_TREND_DAYS))
+    last = Date.fromisoformat(end)
+    first = last - timedelta(days=days - 1)
+    prev_first = first - timedelta(days=days)
+    dates = [(first + timedelta(days=i)).isoformat() for i in range(days)]
+    lines = sorted(ln["id"] for ln in store.query("lines"))
+
+    ins = _between(store, "inspections", prev_first.isoformat(), end)
+    bat = _between(store, "batches", prev_first.isoformat(), end)
+    out = _between(store, "output_logs", prev_first.isoformat(), end)
+    start = first.isoformat()
+    cur = (
+        [i for i in ins if i["date"] >= start],
+        [b for b in bat if b["date"] >= start],
+        [o for o in out if o["date"] >= start],
+    )
+    prev = (
+        [i for i in ins if i["date"] < start],
+        [b for b in bat if b["date"] < start],
+        [o for o in out if o["date"] < start],
+    )
+
+    series = []
+    for d in dates:
+        per_line = {}
+        for lid in lines:
+            day_ins = [i for i in cur[0] if i["date"] == d and i.get("line_id") == lid]
+            day_bat = [b for b in cur[1] if b["date"] == d and b.get("line_id") == lid]
+            day_out = [o for o in cur[2] if o["date"] == d and o.get("line_id") == lid]
+            per_line[lid] = _period_totals(day_ins, day_bat, day_out)
+        series.append({"date": d, "weekday": Date.fromisoformat(d).weekday(), "lines": per_line})
+
+    failed = [i for i in cur[0] if i.get("result") == "fail"]
+    by_type = Counter(d["type"] for i in failed for d in i.get("defects", []))
+    by_op = Counter(i["likely_operation_id"] for i in failed if i.get("likely_operation_id"))
+    ops = {o["id"]: o for o in store.query("operations")}
+    targets = {}
+    for ln in store.query("lines"):
+        plan = _current_plan(store, ln["id"], ln.get("current_style_id"))
+        targets[ln["id"]] = plan.get("target_per_hour") if plan else None
+
+    return {
+        "from": start,
+        "to": end,
+        "days": days,
+        "lines": lines,
+        "target_per_hour": targets,
+        "series": series,
+        "totals": {
+            "current": _period_totals(*cur),
+            "previous": _period_totals(*prev),
+            "by_line": {lid: _line_totals(cur, lid) for lid in lines},
+            "previous_by_line": {lid: _line_totals(prev, lid) for lid in lines},
+        },
+        "defects_by_type": [{"type": t, "count": n} for t, n in by_type.most_common()],
+        "failures_by_operation": [
+            {"operation_id": o, "name": ops.get(o, {}).get("name", o), "count": n} for o, n in by_op.most_common()
+        ],
+    }
+
+
+@router.get("/trends")
+def dashboard_trends(
+    store: StoreDep,
+    user: AnyRole,
+    days: Annotated[int, Query(ge=1, le=MAX_TREND_DAYS)] = 30,
+    end: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+) -> dict[str, Any]:
+    return trends(store, end or factory_today(), days)

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
 import { VoiceReview } from '../components/VoiceReview'
+import { ColumnChart } from '../components/charts'
 import { getStyleOperations, type Operation } from '../modules/linePlanning'
 import { runTimeStudy, updateTimeStudy, type TimeStudy } from '../modules/timeStudy'
 
@@ -209,7 +210,17 @@ export function TimeStudyPage() {
 
       {study && (
         <Card title="Cycles" aside={<Link to="/line-planning">Use in line planning →</Link>}>
-          <div className="table-wrap">
+          <p className="card-sub">Each cycle's time against the median · unusual cycles in red, ignored ones left out</p>
+          <ColumnChart
+            labels={study.cycles.map((c) => `#${c.index}`)}
+            fullLabels={study.cycles.map((c) => `Cycle ${c.index}${c.flag ? ` (${c.flag})` : ''}${c.excluded ? ' · ignored' : ''}`)}
+            series={[{ id: 'cycle', name: 'Cycle time', color: 'var(--series-1)', values: study.cycles.map((c) => (c.excluded ? null : c.duration_s)) }]}
+            height={160}
+            unit=" s"
+            refLine={{ value: Math.round(study.median_cycle_s * 10) / 10, label: `Median ${study.median_cycle_s.toFixed(1)} s` }}
+            highlight={(_, i) => Boolean(study.cycles[i].flag)}
+          />
+          <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
             <table>
               <thead>
                 <tr>
