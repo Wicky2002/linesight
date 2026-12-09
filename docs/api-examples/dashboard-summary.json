@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-07",
+  "updated_at": "2026-12-07T12:30:00+00:00",
+  "pending_approvals": 1,
+  "lines": [
+    {
+      "line_id": "L1",
+      "name": "Line 1",
+      "style_id": "ST-1042",
+      "pieces_per_hour": 36.4,
+      "target_per_hour": 60,
+      "efficiency": 0.545,
+      "bottleneck_operation_id": "op-04",
+      "bottleneck_operation": "Sleeve attach + side seam",
+      "inspections": 36,
+      "failed": 3,
+      "defect_rate": 8.3,
+      "top_defect": "skipped_stitches",
+      "top_defect_operation": "Collar attach",
+      "batches": 2,
+      "batch_pass_rate": 90.0,
+      "batches_failed": [
+        "B-102"
+      ]
+    },
+    {
+      "line_id": "L2",
+      "name": "Line 2",
+      "style_id": "ST-1042",
+      "pieces_per_hour": 52.0,
+      "target_per_hour": 60,
+      "efficiency": 0.78,
+      "bottleneck_operation_id": "op-03",
+      "bottleneck_operation": "Placket set",
+      "inspections": 36,
+      "failed": 1,
+      "defect_rate": 2.8,
+      "top_defect": "loose_threads",
+      "top_defect_operation": "Bottom hem",
+      "batches": 1,
+      "batch_pass_rate": 100.0,
+      "batches_failed": []
+    }
+  ]
+}
