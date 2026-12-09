@@ -7,13 +7,22 @@ What yesterday looks like (the workflow dry runs rely on this):
 - Line 1: 36 inline inspections, 3 fails -> its defect rate goes above 3% mid-morning.
 - Line 2: 36 inline inspections, 1 fail late in the day -> stays under 3%.
 - Batch B-102 (Line 1, size L) fails final measurement; B-101 and B-103 pass.
+- Collar attach (op-02) on Line 1 is timed at about 34 s a piece against a 44 s standard
+  (rushed), and its failed pieces trace back to it: the cause finder's demo.
+- Hourly output: Line 1 drops under 80 % of its 60/hour target from 12:00 to 14:00.
+- 30 days of history before that (fewer checks a day), for replaying a rule over a month.
+  Line 1's collar defects spike on some days; final-check pass rates slip over the last
+  3 days, which puts order ORD-7781 at risk (the shipment-risk demo).
+- A second style, ST-2001, that a line can switch to (the time-study planning demo).
 """
 
 from __future__ import annotations
 
+import random
 from datetime import UTC, date, datetime, time, timedelta
 
 from app.db import FACTORY_TZ, Doc, Store
+from app.insights import add_working_days
 
 STYLE_ID = "ST-1042"
 LINES = ("L1", "L2")
@@ -93,14 +102,14 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
             "created_at": _iso(yday, 9, 30),
             "fps": 2,
             "cycles": [
-                {"index": 1, "start_s": 0.0, "end_s": 43.5},
-                {"index": 2, "start_s": 43.5, "end_s": 86.0},
-                {"index": 3, "start_s": 86.0, "end_s": 130.2},
+                {"index": 1, "start_s": 0.0, "end_s": 34.0},
+                {"index": 2, "start_s": 34.0, "end_s": 69.5},
+                {"index": 3, "start_s": 69.5, "end_s": 103.1},
             ],
-            "observed_min": 0.72,
+            "observed_min": 0.5728,
             "rating": 1.10,
             "allowance": 0.15,
-            "smv": 0.91,
+            "smv": 0.72,
             "flags": [],
             "check_by_hand": False,
             "video_deleted": True,
@@ -227,6 +236,41 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
         }
     ]
 
+    styles.append(
+        {
+            "id": "ST-2001",
+            "name": "Ladies' crew-neck tee",
+            "buyer": "Northwind Apparel",
+            "merchandiser_id": "u-merch",
+            "sizes": ["S", "M"],
+            "size_chart": {
+                "S": {"chest_width": 46.0, "body_length": 62.0, "sleeve_length": 16.0},
+                "M": {"chest_width": 49.0, "body_length": 64.0, "sleeve_length": 17.0},
+            },
+            "tolerance_cm": 1.0,
+            "batch_pass_threshold": 0.9,
+            "golden_sample_image": None,
+            "created_at": seeded_at,
+        }
+    )
+    tee_ops = [
+        ("op-21", "Shoulder join", "overlock", 0.40),
+        ("op-22", "Neck rib attach", "overlock", 0.60),
+        ("op-23", "Neck tape", "single needle", 0.45),
+        ("op-24", "Sleeve attach", "overlock", 0.85),
+        ("op-25", "Side seam", "overlock", 0.65),
+        ("op-26", "Sleeve hem", "flatlock", 0.45),
+        ("op-27", "Bottom hem", "flatlock", 0.50),
+    ]
+    operations += [
+        {"id": oid, "style_id": "ST-2001", "sequence": i + 1, "name": name, "machine": machine, "smv": smv}
+        for i, (oid, name, machine, smv) in enumerate(tee_ops)
+    ]
+
+    history = _history(today, batch_threshold=styles[0]["batch_pass_threshold"])
+    inspections += history["inspections"]
+    batches += history["batches"]
+
     return {
         "users": users,
         "lines": lines,
@@ -237,7 +281,148 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
         "inspections": inspections,
         "batches": batches,
         "approvals": approvals,
+        "output_logs": history["output_logs"],
+        "orders": _orders(today),
+        "workflows": _example_workflows(seeded_at),
     }
+
+
+# Yesterday's hourly output: Line 1 falls behind after lunch (target 60 an hour).
+YESTERDAY_OUTPUT = {
+    "L1": [52, 55, 54, 50, 44, 43, 46, 53],
+    "L2": [55, 57, 58, 56, 55, 57, 58, 56],
+}
+HISTORY_DAYS = 30
+
+
+def _history(today: date, batch_threshold: float) -> dict[str, list[Doc]]:
+    """Yesterday's hourly output plus 30 days before it: checks, batches and output (Mon-Sat)."""
+    rng = random.Random(1042)  # same history every time
+    yday = today - timedelta(days=1)
+    output: list[Doc] = []
+    for line, counts in YESTERDAY_OUTPUT.items():
+        for i, pieces in enumerate(counts):
+            output.append(_output(line, yday, 8 + i, pieces))
+
+    inspections: list[Doc] = []
+    batches: list[Doc] = []
+    collar_spike_days = {3, 9, 17, 24}  # days ago (counting from yesterday) when op-02 makes defects
+    for ago in range(1, HISTORY_DAYS + 1):
+        day = yday - timedelta(days=ago)
+        if day.weekday() == 6:  # Sunday: the factory is closed
+            continue
+        d = day.isoformat()
+        for line in LINES:
+            base = 56 if line == "L2" else 54
+            slow_from = 12 if (line == "L1" and ago in {5, 12, 20}) else None
+            for h in range(8, 16):
+                pieces = base + rng.randint(-3, 3) - (12 if slow_from and h >= slow_from and h < slow_from + 3 else 0)
+                output.append(_output(line, day, h, pieces))
+            for i in range(12):
+                minutes = 8 * 60 + 40 * i
+                spike = line == "L1" and ago in collar_spike_days and i in (3, 6, 9)
+                other = rng.random() < 0.03
+                failed = spike or other
+                op_id = "op-02" if spike else rng.choice(["op-04", "op-05", "op-07"])
+                dtype = "skipped_stitches" if spike else rng.choice(["wrinkled_seam", "loose_threads"])
+                inspections.append(
+                    {
+                        "id": f"in-hist-{line}-{d}-{i:02d}",
+                        "style_id": STYLE_ID,
+                        "line_id": line,
+                        "date": d,
+                        "created_at": _iso(day, minutes // 60, minutes % 60),
+                        "result": "fail" if failed else "pass",
+                        "defects": [
+                            {
+                                "type": dtype,
+                                "description": "Seeded history",
+                                "box_2d": [120, 380, 260, 620],
+                                "severity": "major",
+                                "likely_operation_id": op_id,
+                                "confidence": 0.85,
+                            }
+                        ]
+                        if failed
+                        else [],
+                        "likely_operation_id": op_id if failed else None,
+                        "confidence": 0.85 if failed else 0.93,
+                        "check_by_hand": False,
+                        "inspector_id": "u-qi",
+                        "source": "seed",
+                    }
+                )
+            # One batch a line a day. The last few days slip to 9 of 10 (still a pass).
+            passed = 9 if ago <= 2 else (10 if rng.random() < 0.85 else 9)
+            pass_rate = round(passed / 10, 3)
+            batches.append(
+                {
+                    "id": f"B-H{day.strftime('%m%d')}-{line}",
+                    "line_id": line,
+                    "style_id": STYLE_ID,
+                    "size": "M",
+                    "pieces_measured": 10,
+                    "pieces_passed": passed,
+                    "failed_points": []
+                    if passed == 10
+                    else [{"point": "sleeve_length", "spec_cm": 22.0, "tolerance_cm": 1.0, "worst_cm": 23.3}],
+                    "date": d,
+                    "measured_at": _iso(day, 15, 0),
+                    "created_at": _iso(day, 15, 0),
+                    "pass_rate": pass_rate,
+                    "status": "pass" if pass_rate >= batch_threshold else "fail",
+                    "ship_decision": "ship" if pass_rate >= batch_threshold else "pending",
+                }
+            )
+    return {"inspections": inspections, "batches": batches, "output_logs": output}
+
+
+def _output(line: str, day: date, hour: int, pieces: int) -> Doc:
+    return {
+        "id": f"out-{line}-{day.isoformat()}-{hour:02d}",
+        "line_id": line,
+        "style_id": STYLE_ID,
+        "date": day.isoformat(),
+        "hour": hour,
+        "pieces": pieces,
+        "by": f"u-sup-{line.lower()}",
+        "created_at": _iso(day, hour, 59),
+        "updated_at": _iso(day, hour, 59),
+    }
+
+
+def _orders(today: date) -> list[Doc]:
+    """ORD-7781 makes its date at last month's pass rate, but not at the last 3 days' rate."""
+    return [
+        {
+            "id": "ORD-7781",
+            "style_id": STYLE_ID,
+            "buyer": "Northwind Apparel",
+            "quantity": ORDER_7781_QUANTITY,
+            "due_date": add_working_days(today, ORDER_7781_DUE_IN).isoformat(),
+            "start_date": (today - timedelta(days=14)).isoformat(),
+            "line_ids": ["L1", "L2"],
+            "good_pieces_before": ORDER_7781_BEFORE,
+            "status": "open",
+        },
+        {
+            "id": "ORD-7802",
+            "style_id": STYLE_ID,
+            "buyer": "Harbor & Co",
+            "quantity": 4_000,
+            "due_date": (today + timedelta(days=30)).isoformat(),
+            "start_date": (today - timedelta(days=3)).isoformat(),
+            "line_ids": ["L2"],
+            "good_pieces_before": 0,
+            "status": "open",
+        },
+    ]
+
+
+# Tuned so the order is on track at last month's pass rate but late at the last 3 days' rate.
+ORDER_7781_QUANTITY = 37_000
+ORDER_7781_DUE_IN = 34  # working days
+ORDER_7781_BEFORE = 0
 
 
 def load_into(store: Store, today: date | None = None) -> dict[str, int]:
@@ -248,3 +433,71 @@ def load_into(store: Store, today: date | None = None) -> dict[str, int]:
             store.set(collection, doc["id"], doc)
         counts[collection] = len(docs)
     return counts
+
+
+# The four cross-module workflows, as drafts: a manager can test, replay and turn them on
+# without a Gemini key.
+EXAMPLE_WORKFLOWS = {
+    "wf-example-why": (
+        "When a piece fails inline inspection, find out why and tell the supervisor",
+        {
+            "name": "Explain failed pieces",
+            "description": "Each failed piece: find which step causes it and why, and tell the supervisor.",
+            "trigger": {"type": "event", "event": "inspection.completed"},
+            "actions": [{"tool": "find_cause", "to_role": "supervisor"}],
+        },
+    ),
+    "wf-example-rebalance": (
+        "If a line stays under 80% of target for 2 hours, draft a new line plan for me to approve",
+        {
+            "name": "Re-plan a line that falls behind",
+            "description": "Under 80% of target for 2 hours: draft a line plan with measured SMVs for approval.",
+            "trigger": {"type": "event", "event": "output.logged"},
+            "conditions": [{"metric": "output_vs_target", "op": "<", "value": 80, "hours": 2}],
+            "actions": [{"tool": "rebalance_line"}],
+            "needs_approval": True,
+        },
+    ),
+    "wf-example-shipments": (
+        "Every morning at 7:30, warn the merchandiser about orders that will miss their date",
+        {
+            "name": "Shipment risk",
+            "description": "Each morning: forecast open orders and warn the merchandiser about late ones.",
+            "trigger": {"type": "schedule", "time": "07:30"},
+            "actions": [{"tool": "check_shipments", "to_role": "merchandiser", "channel": "email"}],
+        },
+    ),
+    "wf-example-studies": (
+        "When a line starts a new style, schedule a time study of each step within 2 days",
+        {
+            "name": "Time-study new styles",
+            "description": "New style on a line: a time study task for each step, due in 2 working days.",
+            "trigger": {"type": "event", "event": "style.started"},
+            "actions": [{"tool": "schedule_time_studies", "to_role": "engineer", "days": 2}],
+        },
+    ),
+}
+
+
+def _example_workflows(seeded_at: str) -> list[Doc]:
+    from app.workflows.builder import summarize
+    from app.workflows.schema import Workflow
+
+    docs = []
+    for wid, (request, spec) in EXAMPLE_WORKFLOWS.items():
+        wf = Workflow.model_validate(spec)
+        docs.append(
+            {
+                "id": wid,
+                "request": request,
+                "workflow": wf.model_dump(),
+                "summary": summarize(wf),
+                "warnings": [],
+                "status": "draft",
+                "created_by": "u-manager",
+                "created_at": seeded_at,
+                "updated_at": seeded_at,
+                "source": "seed",
+            }
+        )
+    return docs

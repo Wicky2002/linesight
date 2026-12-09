@@ -1,6 +1,8 @@
 """The Google ADK agent that carries out a fired workflow.
 
-It gets exactly four tools (read_line_data, make_report, send_alert, request_approval),
+It gets only the guarded tools (read_line_data, make_report, send_alert, request_approval and
+the cross-module ones the workflow uses: find_cause, rebalance_line, check_shipments,
+schedule_time_studies),
 each a thin wrapper over the guarded ToolBox, so it cannot do anything else: no other
 tools, no other recipients, no big action without an approval. Its job is to turn the
 plan into tool calls and write the messages in plain words for busy people.
@@ -27,6 +29,8 @@ Rules:
 - For a report, call make_report first, then send its text with send_alert.
 - hold_batch, send_email and move_workers are big actions: call request_approval with a
   one-sentence summary. Never claim the action is done; it waits for a manager.
+- find_cause, rebalance_line, check_shipments and schedule_time_studies do their own
+  messaging or approval request: call each one once with the ids given, nothing more.
 - If a tool answers "refused", do not retry it. When finished, reply with one short line."""
 
 
@@ -71,11 +75,59 @@ def build_agent(box: ToolBox):
         """
         return box.request_approval(kind, target, summary)
 
+    def find_cause(day: str, line_id: str = "", to_role: str = "supervisor", operation_id: str = "") -> dict:
+        """Find why a step makes defects (time study pace, line plan load, open tickets) and send it to a role.
+
+        Args:
+            day: factory day as YYYY-MM-DD.
+            line_id: e.g. "L1"; empty for every line with failed pieces.
+            to_role: who gets the explanation, usually supervisor or engineer.
+            operation_id: the step, e.g. "op-02"; empty for the step with most failed pieces.
+        """
+        return box.find_cause(line_id or None, day, to_role, operation_id or None)
+
+    def rebalance_line(line_id: str, reason: str) -> dict:
+        """Draft a new line plan for a line that is behind, with measured SMVs, and ask a manager to approve it.
+
+        Args:
+            line_id: e.g. "L1".
+            reason: one sentence, e.g. "output 41 pieces/hour, 68% of target, for 2 hours".
+        """
+        return box.rebalance_line(line_id, reason)
+
+    def check_shipments(day: str, to_role: str = "merchandiser") -> dict:
+        """Forecast every open order and alert a role about orders that will be late or are tight.
+
+        Args:
+            day: factory day as YYYY-MM-DD.
+            to_role: usually merchandiser.
+        """
+        return box.check_shipments(day, to_role)
+
+    def schedule_time_studies(style_id: str, line_id: str, day: str, within_days: int = 2) -> dict:
+        """Create time study tasks for a line's new style and tell the engineer.
+
+        Args:
+            style_id: e.g. "ST-2001".
+            line_id: e.g. "L2".
+            day: factory day as YYYY-MM-DD.
+            within_days: working days to finish them in.
+        """
+        return box.schedule_time_studies(style_id, line_id, day, within_days)
+
+    tools = [read_line_data, make_report, send_alert, request_approval]
+    extra = {
+        "find_cause": find_cause,
+        "rebalance_line": rebalance_line,
+        "check_shipments": check_shipments,
+        "schedule_time_studies": schedule_time_studies,
+    }
+    tools += [fn for name, fn in extra.items() if any(a.tool == name for a in box.workflow.actions)]
     return LlmAgent(
         name="workflow_runner",
         model=Gemini(model=settings.gemini_model, client=gemini.new_client()),
         instruction=INSTRUCTION,
-        tools=[read_line_data, make_report, send_alert, request_approval],
+        tools=tools,
     )
 
 
@@ -86,6 +138,7 @@ def _task(wf: Workflow, fired: list[dict[str, Any]], day: str) -> str:
             "why": f.get("reason"),
             "batch_id": (f.get("context") or {}).get("batch_id"),
             "likely_step": (f.get("context") or {}).get("operation_id"),
+            "style_id": (f.get("context") or {}).get("style_id"),
         }
         for f in fired
     ]

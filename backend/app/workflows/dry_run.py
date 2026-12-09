@@ -6,6 +6,13 @@ Nothing is sent or changed. Rules:
 - inspection.completed replays that day's inspections in time order and fires when the
   line's running defect rate first crosses the condition (and again only after it drops back).
 - batch.measured checks each batch measured that day on its own.
+- output.logged replays the day's hourly counts per line and fires when the average over the
+  condition's hours first drops past it (and again only after it recovers).
+- style.started fires once for each line that started a style that day.
+A workflow with no conditions fires on an event only when its tools filter for themselves
+(find_cause, check_shipments, schedule_time_studies), and find_cause only on failed pieces.
+
+replay() runs the dry run over many days, so a manager sees how often a rule would have fired.
 """
 
 from __future__ import annotations
@@ -15,8 +22,11 @@ from collections import Counter
 from datetime import date, timedelta
 from typing import Any
 
-from app.db import Doc, Store
-from app.workflows.schema import TOOLS, Condition, Workflow
+from app.db import Doc, Store, factory_yesterday
+from app.insights import output as output_mod
+from app.insights import shipment, study_tasks
+from app.insights.causes import find_causes
+from app.workflows.schema import SELF_FILTERING, TOOLS, Condition, Workflow
 
 _CMP = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "==": operator.eq, "!=": operator.ne}
 _WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -47,14 +57,16 @@ def _holds(c: Condition, metrics: dict[str, Any]) -> bool:
     if c.metric == "batch_status":
         statuses = metrics.get("batch_statuses", [])
         return any(_CMP[c.op](s, c.status) for s in statuses)
-    v = metrics.get(c.metric)
+    key = f"output_vs_target:{c.hours or 1}" if c.metric == "output_vs_target" else c.metric
+    v = metrics.get(key)
     return v is not None and _CMP[c.op](v, c.value)
 
 
 def _all_hold(wf: Workflow, metrics: dict[str, Any], line_id: str | None) -> bool:
     conds = [c for c in wf.conditions if not c.line_id or c.line_id == line_id]
     if not conds:
-        return False
+        # No conditions: only tools that pick for themselves may run on every event.
+        return not wf.conditions and any(a.tool in SELF_FILTERING for a in wf.actions)
     results = [_holds(c, metrics) for c in conds]
     return all(results) if wf.match == "all" else any(results)
 
@@ -64,6 +76,12 @@ def _reason(wf: Workflow, metrics: dict[str, Any]) -> str:
     for c in wf.conditions:
         if c.metric == "batch_status":
             parts.append(f"batch result {', '.join(metrics.get('batch_statuses', [])) or '-'}")
+        elif c.metric == "output_vs_target":
+            v = metrics.get(f"output_vs_target:{c.hours or 1}")
+            per = metrics.get(f"per_hour:{c.hours or 1}")
+            parts.append(
+                f"output {per} pieces/hour over the last {c.hours or 1} h = {v}% of target ({c.op} {c.value:g}%)"
+            )
         else:
             v = metrics.get(c.metric)
             parts.append(f"{c.metric.replace('_', ' ')} {v}% ({c.op} {c.value:g}%)")
@@ -97,6 +115,27 @@ def _preview_actions(
             text = f"Hold batch {context.get('batch_id', '?')}"
         elif a.tool == "create_ticket":
             text = f"Ticket: check the machine at {context.get('operation_id') or 'the likely step'} on {line_id}"
+        elif a.tool == "find_cause":
+            lines = [line_id] if line_id else [lid for lid, s in (report or {}).items() if s.get("failed")]
+            found = [find_causes(store, lid, context.get("day") or "", context.get("operation_id")) for lid in lines]
+            text = " ".join(f["summary"] for f in found) or "No failed pieces to explain."
+        elif a.tool == "rebalance_line":
+            text = f"Draft a new line plan for {line_id} with measured SMVs; a manager approves it first"
+        elif a.tool == "check_shipments":
+            risky = [f for f in shipment.all_forecasts(store, context.get("day") or "") if f["risk"] != "on_track"]
+            text = (
+                " ".join(f"Order {f['order_id']} is {f['risk'].replace('_', ' ')}: {f['why']}" for f in risky)
+                or "All open orders are on track: no message."
+            )
+        elif a.tool == "schedule_time_studies":
+            style, lid = context.get("style_id"), line_id
+            todo = study_tasks.plan_tasks(store, style, lid, context.get("day") or "", a.days or 2) if style else []
+            text = (
+                f"{len(todo)} time study task(s) for {style} on {lid}, due {todo[0]['due_date']}: "
+                + ", ".join(t["operation"] for t in todo)
+                if todo
+                else "Every step already has a recent time study or a task."
+            )
         else:
             text = a.message or context.get("reason", "")
         out.append(
@@ -136,7 +175,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                     "line_id": None,
                     "reason": "scheduled",
                     "context": {"reason": "scheduled"},
-                    "actions": _preview_actions(wf, store, None, {}, report),
+                    "actions": _preview_actions(wf, store, None, {**{}, "day": day}, report),
                 }
             )
             note = ""
@@ -145,6 +184,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                 metrics = {
                     **report[lid],
                     "batch_statuses": [b["status"] for b in batches if b["line_id"] == lid],
+                    **_output_metrics(wf, store, lid, day),
                 }
                 if _all_hold(wf, metrics, lid):
                     reason = _reason(wf, metrics)
@@ -154,7 +194,7 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                             "line_id": lid,
                             "reason": reason,
                             "context": {"reason": reason},
-                            "actions": _preview_actions(wf, store, lid, {"reason": reason}, report),
+                            "actions": _preview_actions(wf, store, lid, {**{"reason": reason}, "day": day}, report),
                         }
                     )
             note = ""
@@ -167,8 +207,15 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
             running.setdefault(lid, []).append(ins)
             metrics = line_stats(running[lid], [])
             now = _all_hold(wf, metrics, lid)
+            if not wf.conditions:  # self-filtering tools: every failed piece, never a passed one
+                now = now and ins.get("result") == "fail"
+                active[lid] = False
             if now and not active.get(lid):
-                reason = _reason(wf, metrics) + f" after {metrics['inspections']} inspections"
+                reason = (
+                    _reason(wf, metrics) + f" after {metrics['inspections']} inspections"
+                    if wf.conditions
+                    else f"failed piece {ins['id']} at {ins.get('likely_operation_id') or 'an unknown step'}"
+                )
                 ctx = {"reason": reason, "operation_id": ins.get("likely_operation_id")}
                 fired.append(
                     {
@@ -177,11 +224,54 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                         "reason": reason,
                         "trigger_id": ins["id"],
                         "context": ctx,
-                        "actions": _preview_actions(wf, store, lid, ctx, report),
+                        "actions": _preview_actions(wf, store, lid, {**ctx, "day": day}, report),
                     }
                 )
             active[lid] = now
         note = ""
+    elif t.event == "output.logged":
+        logs = sorted(store.query("output_logs", where=[("date", "==", day)]), key=lambda d: (d["line_id"], d["hour"]))
+        evaluated = len(logs)
+        seen: dict[str, dict[int, int]] = {}
+        active = {}
+        for log in logs:
+            lid = log["line_id"]
+            seen.setdefault(lid, {})[int(log["hour"])] = int(log["pieces"])
+            metrics = _output_metrics(wf, store, lid, day, end_hour=int(log["hour"]), counts=seen[lid])
+            now = _all_hold(wf, metrics, lid)
+            if now and not active.get(lid):
+                reason = _reason(wf, metrics) + f" at {int(log['hour']):02d}:00"
+                ctx = {"reason": reason}
+                fired.append(
+                    {
+                        "at": log.get("updated_at") or log.get("created_at"),
+                        "line_id": lid,
+                        "reason": reason,
+                        "trigger_id": log["id"],
+                        "context": ctx,
+                        "actions": _preview_actions(wf, store, lid, {**ctx, "day": day}, report),
+                    }
+                )
+            active[lid] = now
+        note = "" if logs else f"No hourly output recorded for {day}."
+    elif t.event == "style.started":
+        changes = sorted(store.query("style_changes", where=[("date", "==", day)]), key=lambda d: d["created_at"])
+        evaluated = len(changes)
+        for ch in changes:
+            reason = f"{ch['line_id']} started style {ch['style_id']}"
+            ctx = {"reason": reason, "style_id": ch["style_id"]}
+            if _all_hold(wf, {}, ch["line_id"]) or not wf.conditions:
+                fired.append(
+                    {
+                        "at": ch["created_at"],
+                        "line_id": ch["line_id"],
+                        "reason": reason,
+                        "trigger_id": ch["id"],
+                        "context": ctx,
+                        "actions": _preview_actions(wf, store, ch["line_id"], {**ctx, "day": day}, report),
+                    }
+                )
+        note = "" if changes else f"No line started a new style on {day}."
     else:  # batch.measured
         evaluated = len(batches)
         for b in batches:
@@ -196,13 +286,13 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
                         "trigger_id": b["id"],
                         "context": {"reason": reason, "batch_id": b["id"]},
                         "actions": _preview_actions(
-                            wf, store, b["line_id"], {"reason": reason, "batch_id": b["id"]}, report
+                            wf, store, b["line_id"], {**{"reason": reason, "batch_id": b["id"]}, "day": day}, report
                         ),
                     }
                 )
         note = ""
 
-    if not inspections and not batches:
+    if not inspections and not batches and t.event not in ("output.logged", "style.started"):
         note = (note + " " if note else "") + f"No inspections or batches stored for {day}; re-run the seed script."
     n = len(fired)
     summary = (
@@ -210,3 +300,65 @@ def run(wf: Workflow, store: Store, day: str) -> dict[str, Any]:
         or (f"Would have fired {n} time{'s' if n != 1 else ''} on {day}." if n else f"Would not have fired on {day}.")
     ).strip()
     return {"date": day, "events_checked": evaluated, "fired": fired, "summary": summary, "report": report}
+
+
+def _output_metrics(
+    wf: Workflow, store: Store, line_id: str, day: str, end_hour: int | None = None, counts: dict | None = None
+) -> dict[str, Any]:
+    """output_vs_target for each window length the workflow's conditions use."""
+    out: dict[str, Any] = {}
+    for hours in {c.hours or 1 for c in wf.conditions if c.metric == "output_vs_target"}:
+        r = output_mod.output_vs_target(store, line_id, day, hours, end_hour=end_hour, counts=counts)
+        out[f"output_vs_target:{hours}"] = r["pct_of_target"]
+        out[f"per_hour:{hours}"] = r["per_hour"]
+    return out
+
+
+MAX_REPLAY_DAYS = 90
+
+
+def replay(wf: Workflow, store: Store, days: int = 30, end: str | None = None) -> dict[str, Any]:
+    """The dry run on each of the last `days` days (ending `end`, default yesterday): how often it would fire."""
+    days = max(1, min(days, MAX_REPLAY_DAYS))
+    last = date.fromisoformat(end or factory_yesterday())
+    by_day = []
+    total = 0
+    with_data = 0
+    for i in range(days - 1, -1, -1):
+        d = (last - timedelta(days=i)).isoformat()
+        r = run(wf, store, d)
+        n = len(r["fired"])
+        total += n
+        has_data = r["events_checked"] > 0 or any(
+            s.get("inspections") or s.get("batches") for s in r["report"].values()
+        )
+        with_data += has_data
+        by_day.append(
+            {
+                "date": d,
+                "fired": n,
+                "had_data": bool(has_data),
+                "items": [{k: f.get(k) for k in ("at", "line_id", "reason")} for f in r["fired"][:5]],
+                "example_actions": r["fired"][0]["actions"] if r["fired"] else [],
+            }
+        )
+    days_fired = sum(1 for b in by_day if b["fired"])
+    first = by_day[0]["date"]
+    summary = (
+        f"Over {days} days ({first} to {last.isoformat()}), it would have fired {total} "
+        f"time{'s' if total != 1 else ''} on {days_fired} day{'s' if days_fired != 1 else ''}"
+        + (f" ({with_data} day{'s' if with_data != 1 else ''} had data)." if with_data < days else ".")
+    )
+    busiest = max(by_day, key=lambda b: b["fired"])
+    if busiest["fired"]:
+        summary += f" Busiest day: {busiest['date']} ({busiest['fired']})."
+    return {
+        "from": first,
+        "to": last.isoformat(),
+        "days": days,
+        "fired_total": total,
+        "days_fired": days_fired,
+        "days_with_data": with_data,
+        "by_day": by_day,
+        "summary": summary,
+    }

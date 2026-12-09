@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app import audit
 from app.auth import AnyRole, Managers
 from app.db import Store, now_iso
+from app.line_planning.service import PlanError, decide_plan
 from app.routers import StoreDep
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -65,6 +66,15 @@ def _carry_out(store: Store, ap: dict, by: str) -> dict:
             )
             ids.append(msg["id"])
         return {"emails_queued": len(ids), "message_ids": ids}
+    if kind == "line_plan":
+        plan_id = (ap.get("details") or {}).get("line_plan_id")
+        if not plan_id:
+            raise HTTPException(409, detail={"message": "This approval has no line plan attached"})
+        try:
+            plan = decide_plan(store, plan_id, "approve", by=by, actor="approval", note=f"approval {ap['id']}")
+        except PlanError as exc:
+            raise HTTPException(exc.status, detail={"message": str(exc)}) from exc
+        return {"line_plan_id": plan_id, "status": plan["status"]}
     return {}  # move_workers: the line plan applies it
 
 
@@ -86,7 +96,7 @@ def decide(approval_id: str, body: Decision, store: StoreDep, user: Managers) ->
         raise HTTPException(409, detail={"message": f"Already {ap.get('status')} by {ap.get('decided_by')}"})
 
     try:
-        outcome = _carry_out(store, claimed, user.uid) if status == "approved" else {}
+        outcome = _carry_out(store, claimed, user.uid) if status == "approved" else _reject(store, claimed, user.uid)
     except Exception:
         # Could not carry it out: give it back so a manager can try again or reject it.
         store.set("approvals", approval_id, {"status": "pending", "decided_by": None, "decided_at": None}, merge=True)
@@ -106,6 +116,15 @@ def decide(approval_id: str, body: Decision, store: StoreDep, user: Managers) ->
     )
     _finish_runs(store, claimed)
     return updated
+
+
+def _reject(store: Store, ap: dict, by: str) -> dict:
+    """Rejecting a line-plan approval rejects its draft too, so it isn't left waiting."""
+    plan_id = (ap.get("details") or {}).get("line_plan_id") if ap.get("kind") == "line_plan" else None
+    if plan_id and (store.get("line_plans", plan_id) or {}).get("status") == "draft":
+        decide_plan(store, plan_id, "reject", by=by, actor="approval", note=f"approval {ap['id']}")
+        return {"line_plan_id": plan_id, "status": "rejected"}
+    return {}
 
 
 def _finish_runs(store: Store, ap: dict) -> None:

@@ -10,6 +10,7 @@ export type NavItem = {
 
 export const NAV: readonly NavItem[] = [
   { path: '/dashboard', label: 'Dashboard', roles: ['manager', 'admin', 'supervisor', 'merchandiser', 'maintenance'], group: 'Overview' },
+  { path: '/production', label: 'Production', roles: ['manager', 'admin', 'supervisor', 'merchandiser', 'engineer'], group: 'Overview' },
   { path: '/time-study', label: 'Time study', roles: ['engineer', 'manager', 'admin'], group: 'Engineering' },
   { path: '/line-planning', label: 'Line planning', roles: ['engineer', 'manager', 'admin'], group: 'Engineering' },
   { path: '/quality', label: 'Quality check', roles: ['inspector', 'manager', 'admin'], group: 'Quality' },

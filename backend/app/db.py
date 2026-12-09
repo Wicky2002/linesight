@@ -41,6 +41,10 @@ COLLECTIONS = (
     "messages",
     "tickets",
     "buyer_updates",
+    "output_logs",
+    "orders",
+    "style_changes",
+    "time_study_tasks",
     "audit_log",
 )
 

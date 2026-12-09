@@ -2,7 +2,7 @@
  * Workflows, approvals and audit (issues #13, #14, #17; backend/app/routers/workflows.py,
  * approvals.py, audit.py). Sample responses were captured from that backend.
  */
-import { ApiError, apiOrMock, json, type Result } from '../api/client'
+import { ApiError, apiFetch, apiOrMock, json, type Result } from '../api/client'
 import sampleDraft from '@examples/workflow-draft.json'
 import sampleList from '@examples/workflows.json'
 import sampleTest from '@examples/workflow-test.json'
@@ -116,6 +116,10 @@ export const EXAMPLE_REQUESTS = [
   'If defects go above 3%, alert the supervisor',
   "Every morning at 8, send me a report of yesterday's lines",
   'If a batch fails final check, hold it and email the buyer',
+  'When a piece fails inline inspection, find out why and tell the supervisor',
+  'If a line stays under 80% of target for 2 hours, draft a new line plan for me to approve',
+  'Every morning at 7:30, warn the merchandiser about orders that will miss their date',
+  'When a line starts a new style, schedule a time study of each step within 2 days',
 ]
 
 /** When the builder refuses part of a request (HTTP 422). */
@@ -151,6 +155,28 @@ export function listWorkflows(): Promise<Result<Workflow[]>> {
 
 export function testWorkflow(id: string, date?: string): Promise<Result<DryRun>> {
   return apiOrMock<DryRun>(`/workflows/${id}/test`, json(date ? { date } : {}), () => ({ ...(sampleTest as DryRun), workflow_id: id }))
+}
+
+export type ReplayDay = {
+  date: string
+  fired: number
+  had_data: boolean
+  items: { at: string | null; line_id: string | null; reason: string }[]
+}
+export type Replay = {
+  from: string
+  to: string
+  days: number
+  fired_total: number
+  days_fired: number
+  days_with_data: number
+  by_day: ReplayDay[]
+  summary: string
+}
+
+/** Dry run on each of the last `days` days. Real API only: a sample history would mislead. */
+export function replayWorkflow(id: string, days = 30): Promise<Replay> {
+  return apiFetch<Replay>(`/workflows/${id}/replay`, json({ days }))
 }
 
 export function setWorkflowStatus(wf: Workflow, status: 'active' | 'paused'): Promise<Result<Workflow>> {
@@ -197,12 +223,17 @@ export const TOOL_LABELS: Record<string, string> = {
   send_email: 'Email (needs approval)',
   hold_batch: 'Hold the batch (needs approval)',
   request_approval: 'Ask for approval',
+  find_cause: 'Find the cause',
+  rebalance_line: 'Draft a new line plan (needs approval)',
+  check_shipments: 'Check order ship dates',
+  schedule_time_studies: 'Schedule time studies',
 }
 
 export const KIND_LABELS: Record<string, string> = {
   hold_batch: 'Hold batch',
   send_email: 'Send email',
   move_workers: 'Move workers',
+  line_plan: 'New line plan',
 }
 
 /** "When: …\nIf: …" → [{label: 'When', text: '…'}] */
