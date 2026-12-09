@@ -231,6 +231,35 @@ Agent messages have id `msg_<hash(workflow_id, date, user, line_id, what fired)>
 | retry_after | string | not tried again before this |
 | created_at | string | |
 
+### tickets (#15)
+Opened by the inspector helper when pieces fail twice at the same step on one line in a day.
+One open ticket per step and line; more fails join it. Closed with `POST /tickets/{id}/close`.
+
+| field | type | notes |
+|---|---|---|
+| line_id, operation_id | string | id is `tk-<date>-<line>-<operation>-<n>` |
+| operation, machine | string | for display |
+| defect_type | string | the most common defect at that step |
+| inspection_ids | string[] | → inspections that failed there |
+| date | string | factory day |
+| status | string | `open` → `closed` |
+| opened_by, run_id | string | the helper and the coordinator run |
+| closed_by, closed_at, note | string | |
+| created_at, updated_at | string | |
+
+### buyer_updates (#15)
+Drafted by the merchandiser helper; never sent by LineSight. The merchandiser checks it,
+sends it from their own mailbox and marks it sent (`POST /buyer-updates/{id}/sent`).
+
+| field | type | notes |
+|---|---|---|
+| style_id, buyer, merchandiser_id | string | id is `bu-<style>-<date>`: one per style and day |
+| date | string | the day it covers |
+| subject, body | string | |
+| status | string | `draft` → `sent` (by a person) |
+| gmail_draft | bool | also saved in the Gmail account's Drafts folder |
+| drafted_by, sent_by, sent_at, created_at, updated_at | string | |
+
 ### audit_log (#17)
 Append-only. Write it with `app.audit.record()` (alias `audit.log`). Read it with `GET /audit?limit=&action=&target=&date=` (managers).
 
