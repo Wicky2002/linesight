@@ -1,6 +1,6 @@
 /**
- * Final measurement (issues #7–#9). Batches follow docs/data-model.md; the check
- * endpoint is a proposed contract for #9 (see docs/api-examples/measurement-check.json).
+ * Final measurement (issues #7–#9): POST /measurement/check, GET /batches, POST /batches/{id}/decision.
+ * Batches follow docs/data-model.md. Points are [y, x] on 0–1000 over the corrected mat image.
  */
 import { apiOrMock, json, type Result } from '../api/client'
 import sampleCheck from '@examples/measurement-check.json'
@@ -23,7 +23,7 @@ export type Measurement = {
   diff_cm: number | null
   result: Verdict
   confidence: number
-  /** two [y, x] points on the photo, 0–1000 */
+  /** two [y, x] points on the corrected mat image, 0–1000 (empty when the point was not found) */
   points: number[][]
 }
 
@@ -43,6 +43,8 @@ export type MeasurementCheck = {
   annotated_image: string | null
   notes?: string
   created_at: string
+  /** the batch after this garment was added */
+  batch?: Batch
 }
 
 /** A `batches` document. */
@@ -56,9 +58,12 @@ export type Batch = {
   pieces_passed: number
   pass_rate: number
   failed_points: { point: string; spec_cm: number; tolerance_cm: number; worst_cm: number }[]
-  status: Verdict
+  /** 'measuring' until sample_size garments are in */
+  status: Verdict | 'measuring'
   ship_decision: 'ship' | 'hold' | 'pending'
-  measured_at: string
+  measured_at: string | null
+  pieces_check_by_hand?: number
+  sample_size?: number
 }
 
 export function checkGarment(input: { photo: File; styleId: string; lineId: string; size: string; batchId: string }): Promise<Result<MeasurementCheck>> {

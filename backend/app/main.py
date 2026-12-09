@@ -16,7 +16,18 @@ from app import __version__
 from app.alerts.schedule import run_due
 from app.config import settings
 from app.db import get_store
-from app.routers import agents, approvals, audit, auth, line_planning, quality, styles, time_study, workflows
+from app.routers import (
+    agents,
+    approvals,
+    audit,
+    auth,
+    line_planning,
+    measurement,
+    quality,
+    styles,
+    time_study,
+    workflows,
+)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -70,5 +81,5 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "linesight-api", "version": __version__}
 
 
-for module in (auth, styles, time_study, line_planning, quality, workflows, approvals, agents, audit):
+for module in (auth, styles, time_study, line_planning, quality, measurement, workflows, approvals, agents, audit):
     app.include_router(module.router)

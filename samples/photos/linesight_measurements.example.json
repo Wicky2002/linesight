@@ -1,0 +1,91 @@
+{
+  "style_id": "ST-1042",
+  "size": "M",
+  "source": "example: made-up numbers that only show the file format, not measured",
+  "garments": [
+    {
+      "garment_id": "g1",
+      "time_s": 7.8,
+      "measurements": {
+        "chest_width": 54.2,
+        "body_length": 71.7,
+        "sleeve_length": 22.1
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "g2",
+      "time_s": 8.1,
+      "measurements": {
+        "chest_width": 53.7,
+        "body_length": 71.3,
+        "sleeve_length": 21.6
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "g3",
+      "time_s": 7.5,
+      "measurements": {
+        "chest_width": 54.0,
+        "body_length": 72.8,
+        "sleeve_length": 22.4
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "g4",
+      "time_s": 8.4,
+      "measurements": {
+        "chest_width": 54.0,
+        "body_length": 71.5,
+        "sleeve_length": 21.9
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "g5",
+      "time_s": 7.9,
+      "measurements": {
+        "chest_width": 54.3,
+        "body_length": 72.0,
+        "sleeve_length": 22.0
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "faulty-demo",
+      "time_s": 8.0,
+      "measurements": {
+        "chest_width": 54.1,
+        "body_length": 72.1,
+        "sleeve_length": 20.1
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    }
+  ]
+}
