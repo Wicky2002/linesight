@@ -23,8 +23,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import audit
+from app import audit, gemini
 from app.auth import AnyRole, Engineers
+from app.config import settings
 from app.db import Doc, Store, factory_today, now_iso
 from app.routers import StoreDep
 from app.time_study.gemini import MAX_FPS, MIN_FPS, TimeStudyError, VideoTiming, analyze_video
@@ -105,6 +106,16 @@ async def create_time_study(
         by=user.uid,
     )
     return doc
+
+
+@router.post("/live-token")
+def live_token(user: Engineers) -> dict[str, str]:
+    """Voice review (#24): a short-lived, one-use Gemini Live token for the browser, never the API key."""
+    try:
+        token = gemini.live_token(settings.live_model)
+    except gemini.GeminiError as exc:
+        raise HTTPException(503, detail={"message": str(exc)}) from exc
+    return {"token": token, "model": settings.live_model}
 
 
 @router.get("/{study_id}")
