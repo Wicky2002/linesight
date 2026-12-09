@@ -8,6 +8,7 @@ import { DEFECT_LABELS, checkPiece, listInspections, normalizeInspection, type D
 import { AnomalyOverlay, ModelCard, OfflineCard, ReviewBar, ScreeningNote } from '../components/QualityExtras'
 import { checkOffline, queue, savedModel, type AnomalyModel } from '../modules/anomaly'
 import { useAuth } from '../auth/useAuth'
+import { InspectorVoice } from '../components/InspectorVoice'
 
 const LINES = ['L1', 'L2']
 const SEVERITY_COLOR: Record<Defect['severity'], string> = { minor: '#9a6100', major: '#c0362c', critical: '#7a1010' }
@@ -216,6 +217,8 @@ export function QualityPage() {
           <p className="muted small">Minor defects are listed but the piece can still pass. Any major or critical defect fails it.</p>
         </Card>
       )}
+
+      {['inspector', 'admin'].includes(user?.role ?? '') && <InspectorVoice styleId={styleId} lineId={lineId} ops={ops} onSaved={loadRecent} />}
 
       <div className="grid grid-2">
         <ModelCard styleId={styleId} canTrain={['engineer', 'manager', 'admin'].includes(user?.role ?? '')} />

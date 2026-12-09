@@ -4,7 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Stat, Verdict } from '../components/ui'
 import { pct, useObjectUrl } from '../components/helpers'
 import { AnnotatedImage, Ruler } from '../components/AnnotatedImage'
-import { POINT_LABELS, checkGarment, decideBatch, listBatches, type Batch, type MeasurementCheck } from '../modules/measurement'
+import { POINT_LABELS, checkGarment, decideBatch, getAqlPlan, listBatches, type AqlPlan, type Batch, type MeasurementCheck } from '../modules/measurement'
 
 const LINES = ['L1', 'L2']
 const SIZES = ['M', 'L']
@@ -21,6 +21,9 @@ export function MeasurementPage() {
   const [lineId, setLineId] = useState('L1')
   const [size, setSize] = useState('L')
   const [batchId, setBatchId] = useState('B-102')
+  const [lotSize, setLotSize] = useState('')
+  const [visual, setVisual] = useState<'none' | 'minor' | 'major'>('none')
+  const [plan, setPlan] = useState<AqlPlan | null>(null)
   const [check, setCheck] = useState<MeasurementCheck | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [busy, setBusy] = useState(false)
@@ -39,6 +42,22 @@ export function MeasurementPage() {
       .catch((e: unknown) => setError(errorMessage(e)))
   }, [])
 
+  useEffect(() => {
+    const n = Number(lotSize)
+    if (!Number.isInteger(n) || n < 2) return
+    let live = true
+    const t = window.setTimeout(() => {
+      getAqlPlan(n)
+        .then((p) => live && setPlan(p))
+        .catch(() => live && setPlan(null))
+    }, 300)
+    return () => {
+      live = false
+      window.clearTimeout(t)
+    }
+  }, [lotSize])
+  const shownPlan = Number(lotSize) >= 2 ? plan : null
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!photo) return
@@ -46,9 +65,11 @@ export function MeasurementPage() {
     setError(null)
     setCheck(null)
     try {
-      const r = await checkGarment({ photo, styleId, lineId, size, batchId })
+      const r = await checkGarment({ photo, styleId, lineId, size, batchId, lotSize: Number(lotSize) || null, visualDefect: visual })
       setCheck(r.data)
       setSource(r.source)
+      const updated = r.data.batch
+      if (updated) setBatches((bs) => [updated, ...bs.filter((b) => b.id !== updated.id)])
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -102,6 +123,26 @@ export function MeasurementPage() {
                 <input value={batchId} onChange={(e) => setBatchId(e.target.value)} required />
               </label>
             </div>
+            <div className="form-row">
+              <label>
+                <span className="field-label">Lot size (new batch: judge by AQL)</span>
+                <input type="number" min={2} value={lotSize} placeholder="e.g. 280" onChange={(e) => setLotSize(e.target.value)} />
+              </label>
+              <label>
+                <span className="field-label">Visual defect seen</span>
+                <select value={visual} onChange={(e) => setVisual(e.target.value as typeof visual)}>
+                  <option value="none">None</option>
+                  <option value="minor">Minor</option>
+                  <option value="major">Major</option>
+                </select>
+              </label>
+            </div>
+            {shownPlan && (
+              <p className="muted small">
+                ISO 2859-1, level II: lot {shownPlan.lot_size} is code {shownPlan.code_letter}. Check {shownPlan.sample_size} pieces; reject at{' '}
+                {shownPlan.major.reject} major (AQL {shownPlan.major.aql}) or {shownPlan.minor.reject} minor (AQL {shownPlan.minor.aql}).
+              </p>
+            )}
             <div className="row">
               <button className="btn btn-primary" disabled={!photo || busy}>
                 {busy ? 'Measuring…' : 'Measure'}
@@ -127,11 +168,21 @@ export function MeasurementPage() {
               {check.check_by_hand && (
                 <p className="notice">Measure this one by hand{check.reasons.length ? `: ${check.reasons.join('; ')}` : '.'}</p>
               )}
+              {check.batch?.aql && (
+                <p className={check.batch.aql.verdict === 'reject' ? 'notice' : 'explain'}>
+                  <strong>Batch {check.batch.id}:</strong> {check.batch.aql.message}
+                </p>
+              )}
               {(check.annotated_image || photoUrl) && (
                 <AnnotatedImage src={check.annotated_image ?? photoUrl ?? ''} alt="Measured garment">
                   {!check.annotated_image &&
                     check.measurements.map((m) => (
-                      <Ruler key={m.point} points={m.points} color={COLORS[m.result]} label={m.value_cm !== null ? `${m.value_cm} cm` : '?'} />
+                      <Ruler
+                        key={m.point}
+                        points={m.points}
+                        color={COLORS[m.result]}
+                        label={m.value_cm !== null ? `${m.value_cm}${m.uncertainty_cm ? ` ± ${m.uncertainty_cm.toFixed(1)}` : ''} cm` : '?'}
+                      />
                     ))}
                 </AnnotatedImage>
               )}
@@ -155,6 +206,7 @@ export function MeasurementPage() {
                   <th className="num">Spec</th>
                   <th className="num">Difference</th>
                   <th className="num">Tolerance</th>
+                  <th>Edges</th>
                   <th>Result</th>
                 </tr>
               </thead>
@@ -162,12 +214,20 @@ export function MeasurementPage() {
                 {check.measurements.map((m) => (
                   <tr key={m.point}>
                     <td>{POINT_LABELS[m.point] ?? m.point}</td>
-                    <td className="num">{m.value_cm !== null ? `${m.value_cm.toFixed(1)} cm` : '—'}</td>
+                    <td className="num">
+                      {m.value_cm !== null ? `${m.value_cm.toFixed(1)}${m.uncertainty_cm ? ` ± ${m.uncertainty_cm.toFixed(1)}` : ''} cm` : '—'}
+                    </td>
                     <td className="num">{m.spec_cm.toFixed(1)} cm</td>
                     <td className="num">{m.diff_cm !== null ? `${m.diff_cm > 0 ? '+' : ''}${m.diff_cm.toFixed(1)} cm` : '—'}</td>
                     <td className="num">±{m.tolerance_cm.toFixed(1)} cm</td>
+                    <td className="small muted">
+                      {m.snapped ? `${m.snapped.filter(Boolean).length} of 2 snapped` : '—'}
+                      {m.gemini_cm != null && m.value_cm != null && Math.abs(m.gemini_cm - m.value_cm) >= 0.1
+                        ? ` (moved ${(m.value_cm - m.gemini_cm > 0 ? '+' : '') + (m.value_cm - m.gemini_cm).toFixed(1)} cm)`
+                        : ''}
+                    </td>
                     <td>
-                      <Verdict value={m.result} />
+                      {m.too_close ? <Pill tone="check">Too close to call</Pill> : <Verdict value={m.result} />}
                     </td>
                   </tr>
                 ))}
@@ -175,6 +235,10 @@ export function MeasurementPage() {
             </table>
           </div>
           {check.notes && <p className="explain">{check.notes}</p>}
+          <p className="muted small">
+            ± is the 95% band from how sharp each edge is and how well the mat markers fit. Each end is moved to the garment's edge when one is clear. When
+            the band crosses a tolerance limit, a person measures that point.
+          </p>
         </Card>
       )}
 
@@ -217,7 +281,7 @@ export function MeasurementPage() {
                   <td>
                     {b.status === 'measuring' ? (
                       <span className="small muted">
-                        {b.pieces_measured} of {b.sample_size ?? 5} measured
+                        {b.aql ? `Check ${b.aql.more_to_check} more (AQL: ${b.majors ?? 0} major, ${b.minors ?? 0} minor)` : `${b.pieces_measured} of ${b.sample_size ?? 5} measured`}
                       </span>
                     ) : b.ship_decision === 'pending' && canDecide ? (
                       <div className="row">
@@ -239,7 +303,10 @@ export function MeasurementPage() {
             </tbody>
           </table>
         </div>
-        <p className="muted small">A batch passes when at least {pct(PASS_THRESHOLD, 0)} of its pieces are within tolerance on every point.</p>
+        <p className="muted small">
+          A batch passes when at least {pct(PASS_THRESHOLD, 0)} of its pieces are within tolerance on every point, or, when it has a lot size, by AQL (ISO
+          2859-1, level II, 2.5 major / 4.0 minor): rejected as soon as a count reaches the reject number, accepted once the sample is done.
+        </p>
       </Card>
     </>
   )

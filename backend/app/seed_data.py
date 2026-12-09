@@ -128,7 +128,7 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
             "assignments": [
                 {"station": 1, "operation_ids": ["op-01", "op-08"], "workers": 1},
                 {"station": 2, "operation_ids": ["op-02"], "workers": 2},
-                {"station": 3, "operation_ids": ["op-03"], "workers": 2},
+                {"station": 3, "operation_ids": ["op-03"], "workers": 1},  # 1.10 min a piece -> about 54 an hour
                 {"station": 4, "operation_ids": ["op-04"], "workers": 2},
                 {"station": 5, "operation_ids": ["op-05"], "workers": 2},
                 {"station": 6, "operation_ids": ["op-06", "op-07"], "workers": 2},
