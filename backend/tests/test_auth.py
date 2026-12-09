@@ -63,3 +63,8 @@ def test_dev_header_only_works_in_dev_mode(anon, monkeypatch) -> None:
 def test_require_rejects_unknown_roles() -> None:
     with pytest.raises(ValueError):
         auth.require("superuser")
+
+
+def test_api_prefix_from_firebase_hosting_is_accepted(anon) -> None:
+    assert anon.get("/api/health").json()["status"] == "ok"
+    assert anon.get("/health").json()["status"] == "ok"
