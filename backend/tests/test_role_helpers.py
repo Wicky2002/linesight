@@ -86,10 +86,14 @@ def test_after_the_fix_a_new_repeat_opens_a_second_ticket(client, store) -> None
         client.post(f"/tickets/{first}/close", headers=bearer("maintenance"), json={"note": "new needle"}).status_code
         == 200
     )
+    # The fails before the fix were handled: one new fail is only watched, two open a new ticket.
     fail(store, "i3")
-    again = event(store, "i3")
+    assert event(store, "i3")["result"] == {"outcome": "watching", "fails_at_step": 1}
+    fail(store, "i4")
+    again = event(store, "i4")
     assert again["result"]["ticket_id"] == f"tk-{factory_today()}-L1-op-02-2"
-    assert len(again["message_ids"]) == 2
+    assert store.get("tickets", again["result"]["ticket_id"])["inspection_ids"] == ["i3", "i4"]
+    assert "2 pieces failed today" in bodies(store, again["message_ids"])["u-sup-l1"]
 
 
 @pytest.mark.parametrize(
@@ -132,7 +136,7 @@ def test_every_tool_call_is_audited_with_its_helper(store) -> None:
 def test_helpers_can_only_message_their_roles(store) -> None:
     box = HelperBox(store, helper="supervisor", run_id="r")
     assert box.send_alert("merchandiser", "hi")["status"] == "refused"
-    assert box.open_ticket("L1", "op-02", "x", [])["status"] == "refused"
+    assert box.open_ticket("L1", "op-02", "x", [], "2026-12-09")["status"] == "refused"
     assert box.save_buyer_update("ST-1042", "2026-12-09", "s", "b")["status"] == "refused"
     assert box.request_approval("hold_batch", "B-102", "hold")["status"] == "refused"
 
@@ -184,7 +188,7 @@ def test_buyer_update_is_a_draft_built_from_the_days_data(store) -> None:
         "- Final measurement: 2 of 3 batches within your size chart. Batch B-102 is held for re-checking "
         "and will not ship until it passes.",
     ]
-    assert doc.get("gmail_draft") is None  # Gmail is not set up in tests
+    assert doc["gmail_draft"] is False  # Gmail is not set up in tests
     assert store.query("messages") == []  # nothing is sent
 
 
@@ -321,7 +325,8 @@ def test_adk_tools_drive_the_same_helpers(store) -> None:
     fail(store, "i1"), fail(store, "i2")
     found = tool["check_inspection"]("i2")
     assert (found["handover"], found["line_id"], found["operation_id"]) == ("supervisor", "L1", "op-02")
-    tool["tell_supervisor"]("L1", "op-02", 2, "skipped_stitches", found["ticket_id"])
+    assert tool["tell_supervisor"]("tk-made-up")["status"] == "refused"  # only this event's ticket
+    tool["tell_supervisor"](found["ticket_id"])
     assert boxes["supervisor"].messages_sent == 1
     facts = tool["buyer_update_facts"]("ST-1042", factory_today())
     assert facts["subject"].startswith("Men's pique polo")
@@ -353,8 +358,10 @@ def test_demo_runs_the_whole_chain(client, store) -> None:
     assert client.post("/agents/demo", headers=bearer("supervisor")).status_code == 403
 
 
-def test_events_endpoint_checks_who_sends_what(client) -> None:
+def test_events_endpoint_checks_who_sends_what(client, store) -> None:
     out = {"type": "line.output", "line_id": "L1", "pieces": 180, "hours": 4, "engine": "direct"}
+    assert client.post("/agents/events", json=out, headers=bearer("supervisor")).status_code == 403  # not their line
+    store.set("lines", "L1", {"supervisor_id": "t-supervisor"}, merge=True)
     assert client.post("/agents/events", json=out, headers=bearer("supervisor")).status_code == 200
     assert client.post("/agents/events", json=out, headers=bearer("inspector")).status_code == 403
     assert client.post("/agents/events", json=out, headers=bearer("engineer")).status_code == 403
@@ -381,3 +388,60 @@ def test_buyer_updates_are_for_merchandisers(client) -> None:
     assert client.get("/buyer-updates", headers=bearer("supervisor")).status_code == 403
     assert len(client.get("/buyer-updates", headers=bearer("merchandiser")).json()) == 1
     assert client.post("/buyer-updates/nope/sent", headers=bearer("merchandiser")).status_code == 404
+
+
+def test_two_runs_racing_open_one_ticket_and_alert_once(store, monkeypatch) -> None:
+    fail(store, "i1"), fail(store, "i2")
+    real_create = store.create
+    raced = []
+
+    def other_run_wins(collection, doc_id, data):
+        if collection == "tickets" and not raced:
+            raced.append(doc_id)
+            real_create(collection, doc_id, {**data, "run_id": "other-run"})  # the other run gets there first
+        return real_create(collection, doc_id, data)
+
+    monkeypatch.setattr(store, "create", other_run_wins)
+    run = event(store, "i2")
+    assert run["result"]["outcome"] == "ticket" and run["message_ids"] == []
+    assert len(store.query("tickets")) == 1
+
+
+def test_an_old_inspection_opens_a_ticket_for_its_own_day(store) -> None:
+    fail(store, "i1", day="2026-01-05"), fail(store, "i2", day="2026-01-05")
+    run = event(store, "i2")
+    assert run["result"]["ticket_id"] == "tk-2026-01-05-L1-op-02-1"
+    assert "2 pieces failed on 2026-01-05" in bodies(store, run["message_ids"])["u-sup-l1"]
+
+
+def test_one_gmail_draft_per_buyer_update(store, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(helpers, "save_gmail_draft", lambda subject, body: calls.append(subject) or True)
+    ev = {"type": "buyer_update", "style_id": "ST-1042", "day": factory_today()}
+    coordinator.handle_event(store, ev, engine="direct")
+    coordinator.handle_event(store, ev, engine="direct")
+    assert len(calls) == 1 and store.get("buyer_updates", f"bu-ST-1042-{factory_today()}")["gmail_draft"] is True
+
+
+def test_passing_pieces_never_start_the_agent(store, monkeypatch) -> None:
+    started = []
+    monkeypatch.setattr(coordinator, "run_with_adk", lambda boxes, ev: started.append(ev))
+    store.set("inspections", "ok", {"line_id": "L1", "date": factory_today(), "result": "pass"})
+    event(store, "ok", engine="adk")
+    assert started == []
+    fail(store, "i1")
+    event(store, "i1", engine="adk")
+    assert len(started) == 1
+
+
+def test_an_agent_draft_for_another_style_does_not_count(store, monkeypatch) -> None:
+    store.set("styles", "ST-2000", {"name": "Crew tee", "buyer": "Contoso"})
+
+    def wrong_style(boxes, ev):
+        boxes["merchandiser"].save_buyer_update("ST-1042", ev["day"], "Wrong", "Wrong style")
+
+    monkeypatch.setattr(coordinator, "run_with_adk", wrong_style)
+    day = factory_today()
+    run = coordinator.handle_event(store, {"type": "buyer_update", "style_id": "ST-2000", "day": day}, engine="adk")
+    assert run["result"]["buyer_update_id"] == f"bu-ST-2000-{day}" and "by" not in run["result"]
+    assert store.get("buyer_updates", f"bu-ST-2000-{day}")["subject"].startswith("Crew tee")

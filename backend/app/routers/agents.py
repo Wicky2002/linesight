@@ -53,8 +53,15 @@ class Event(BaseModel):
 def send_event(body: Event, store: StoreDep, user: Senders) -> dict:
     if user.role != "admin" and user.role not in EVENT_ROLES[body.type]:
         raise HTTPException(403, detail={"message": f"{body.type} is for: {', '.join(sorted(EVENT_ROLES[body.type]))}"})
+    if body.type == "line.output" and user.role == "supervisor" and body.line_id:
+        line = store.get("lines", body.line_id) or {}
+        if line.get("supervisor_id") != user.uid:
+            raise HTTPException(
+                403, detail={"message": f"You can report output only for your own line, not {body.line_id}"}
+            )
     event = body.model_dump(exclude_none=True, exclude={"engine"})
-    result = coordinator.handle_event(store, event, by=user.uid, engine=body.engine)
+    engine = body.engine if user.role in ("manager", "admin") else None  # only managers pick the engine
+    result = coordinator.handle_event(store, event, by=user.uid, engine=engine)
     if result["status"] == "refused":
         raise HTTPException(422, detail={"message": result["reason"]})
     return result
