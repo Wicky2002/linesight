@@ -271,7 +271,8 @@ def parse_timing(
             invalid += 1
             continue
         latest = max(latest, end)
-        start, end = max(start, 0.0), min(end, video_seconds)
+        # Rounded once, here, so a sliver of a cycle can't round to zero length later.
+        start, end = round(max(start, 0.0), 2), round(min(end, video_seconds), 2)
         if end <= start:
             invalid += 1
             continue
@@ -293,7 +294,7 @@ def parse_timing(
             continue
         if overlap > OVERLAP_TOLERANCE_S:
             reasons.append(f"Two cycles overlap by {overlap:.1f}s near {start:.1f}s")
-        boundary = max(prev_start, min(end, (start + prev_end) / 2))
+        boundary = round(max(prev_start, min(end, (start + prev_end) / 2)), 2)
         spans[i - 1] = (prev_start, boundary, *prev_rest)
         spans[i] = (boundary, end, *rest)
     spans = [s for s in spans if s[1] > s[0]]
@@ -393,7 +394,7 @@ def _clean_elements(raw: list[Any], cycle_start: float, cycle_end: float) -> tup
         start, end = _number(item.get("start_s")), _number(item.get("end_s"))
         if start is None or end is None:
             continue
-        start, end = max(start, cycle_start), min(end, cycle_end)
+        start, end = round(max(start, cycle_start), 2), round(min(end, cycle_end), 2)
         if end <= start:
             continue
         name = item.get("name")
@@ -404,7 +405,7 @@ def _clean_elements(raw: list[Any], cycle_start: float, cycle_end: float) -> tup
         if elements and start < elements[-1].end_s:
             start = elements[-1].end_s  # elements happen one after another
         if end > start:
-            elements.append(WorkElement(name=name, start_s=round(start, 2), end_s=round(end, 2)))
+            elements.append(WorkElement(name=name, start_s=start, end_s=end))
     return tuple(elements)
 
 

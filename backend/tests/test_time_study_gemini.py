@@ -78,6 +78,12 @@ def test_times_past_the_clip_are_clamped_and_sent_to_a_person() -> None:
     assert "Gemini timed past the end of the video (75.0s for a 60.0s clip)" in timing.reasons
 
 
+def test_a_sliver_that_rounds_to_nothing_is_dropped() -> None:
+    timing = parse(answer(cycle(1, 1.0, 11.0), cycle(2, 11.001, 11.004), cycle(3, 11.0, 21.0)))
+    assert all(c.duration_s > 0 for c in timing.cycles)
+    assert len(timing.cycles) == 2
+
+
 def test_cycles_with_impossible_times_are_dropped_and_reported() -> None:
     timing = parse(answer(cycle(1, 1.0, 11.0), cycle(2, 9.5, 9.5), cycle(3, 11.0, 21.0), cycle(4, 70.0, 80.0)))
     assert [(c.start_s, c.end_s) for c in timing.cycles] == [(1.0, 11.0), (11.0, 21.0)]
