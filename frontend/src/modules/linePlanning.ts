@@ -26,7 +26,7 @@ export type LinePlan = {
   explanation: string
   status: 'draft' | 'approved' | 'rejected'
   solver?: string
-  model?: string
+  model?: string | null
 }
 
 export function planLine(input: { styleId: string; lineId: string; workers: number; operations: Operation[] }): Promise<Result<LinePlan>> {

@@ -155,7 +155,7 @@ export function TimeStudyPage() {
               <div className="stats">
                 <Stat
                   label="SMV"
-                  value={`${study.smv.toFixed(3)} min`}
+                  value={`${study.smv.toFixed(2)} min`}
                   hint={currentSmv !== undefined ? `${opName(study.operation_id)} · was ${currentSmv.toFixed(2)}` : opName(study.operation_id)}
                 />
                 <Stat label="Cycles used" value={`${kept.length} / ${study.cycles.length}`} hint={`median ${study.median_cycle_s.toFixed(1)} s`} />
