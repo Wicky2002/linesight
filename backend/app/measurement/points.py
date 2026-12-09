@@ -80,6 +80,9 @@ class MeasurementResult:
     length_cm: float
     confidence: float
     status: Status
+    uncertainty_cm: float | None = None  # expanded, k=2 (about 95%)
+    snapped: tuple[bool, bool] = (False, False)  # did each end move to the garment edge
+    gemini_length_cm: float | None = None  # before snapping
 
     def px(self, shape: tuple[int, ...]) -> tuple[tuple[int, int], tuple[int, int]]:
         """Endpoints as (x, y) pixels on an image of this shape."""
@@ -151,7 +154,8 @@ def annotate_measurements(image_bgr: np.ndarray, measurements: list[MeasurementR
         cv2.circle(out, a, radius, color, -1, cv2.LINE_AA)
         cv2.circle(out, b, radius, color, -1, cv2.LINE_AA)
         mid = ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
-        label = f"{m.name.replace('_', ' ')}: {m.length_cm:.1f} cm" + ("" if m.status == "ok" else " ?")
+        pm = f" ± {m.uncertainty_cm:.1f}" if m.uncertainty_cm is not None else ""
+        label = f"{m.name.replace('_', ' ')}: {m.length_cm:.1f}{pm} cm" + ("" if m.status == "ok" else " ?")
         cv2.putText(
             out, label, (mid[0] + 6, mid[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, thickness, cv2.LINE_AA
         )
@@ -245,4 +249,33 @@ def measure_garment(
         return GarmentMeasureResult(status="check_by_hand", mat=mat, points=None, message=mat.message)
 
     points = points_of_measure(mat.rectified, mat.px_per_cm, names, gemini_caller=gemini_caller)
+    if points.measurements:
+        refine(points, mat, image_bgr.shape)
     return GarmentMeasureResult(status=points.status, mat=mat, points=points, message=points.message)
+
+
+def refine(points: PointsResult, mat: RectifyResult, photo_shape: tuple[int, ...]) -> None:
+    """Snap each end to the garment edge, recompute the lengths and give each one ± U (in place)."""
+    from app.measurement import snap
+
+    image = mat.rectified
+    assert image is not None and mat.px_per_cm
+    h, w = image.shape[:2]
+    sigma_mat = snap.mat_sigma_cm(mat.reprojection_px, snap.cm_per_image_px(mat.homography, photo_shape))
+
+    def to_norm(px: tuple[float, float]) -> tuple[float, float]:
+        return (
+            min(max(px[1] / (h - 1) * 1000, 0.0), 1000.0),
+            min(max(px[0] / (w - 1) * 1000, 0.0), 1000.0),
+        )
+
+    for m in points.measurements:
+        a, b = m.px(image.shape)
+        s1 = snap.snap_point(image, a, b, mat.px_per_cm, m.confidence)
+        s2 = snap.snap_point(image, b, a, mat.px_per_cm, m.confidence)
+        m.gemini_length_cm = m.length_cm
+        m.p1, m.p2 = to_norm(s1.point_px), to_norm(s2.point_px)
+        m.length_cm = round(segment_cm(m.p1, m.p2, w / mat.px_per_cm, h / mat.px_per_cm), 1)
+        m.snapped = (s1.edge_strength > 0, s2.edge_strength > 0)
+        m.uncertainty_cm = snap.expanded(s1.sigma_cm, s2.sigma_cm, sigma_mat)
+    points.annotated_bgr = annotate_measurements(image, points.measurements)

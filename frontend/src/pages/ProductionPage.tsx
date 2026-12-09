@@ -18,6 +18,7 @@ import {
   listStyles,
   nextHour,
   recordOutput,
+  saveOrder,
   startStyle,
   type Forecast,
   type Line,
@@ -38,7 +39,7 @@ export function ProductionPage() {
       <PageHeader title="Production" subtitle="Hourly output, order risk and new styles. Workflows react to what is recorded here." />
       <div className="grid">
         {has(role, 'manager', 'supervisor') && <OutputCard />}
-        <OrdersCard />
+        <OrdersCard canEdit={['manager', 'merchandiser', 'admin'].includes(user?.role ?? '')} />
         {has(role, 'manager', 'engineer') && <StylesCard />}
       </div>
     </>
@@ -207,16 +208,35 @@ function OutputCard() {
   )
 }
 
-function OrdersCard() {
+function OrdersCard({ canEdit }: { canEdit: boolean }) {
   const [orders, setOrders] = useState<Forecast[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
+  const [adding, setAdding] = useState(false)
+  const reload = useCallback(() => {
     listForecasts()
       .then(setOrders)
       .catch((e: unknown) => setError(errorMessage(e)))
   }, [])
+  useEffect(reload, [reload])
   return (
-    <Card title="Orders: will they ship on time?">
+    <Card
+      title="Orders: will they ship on time?"
+      aside={
+        canEdit && (
+          <button type="button" className="btn btn-sm" onClick={() => setAdding((a) => !a)}>
+            {adding ? 'Close' : 'Add order'}
+          </button>
+        )
+      }
+    >
+      {adding && (
+        <NewOrderForm
+          onSaved={() => {
+            setAdding(false)
+            reload()
+          }}
+        />
+      )}
       <p className="card-sub">Finish date from pieces made a day × the recent final-check pass rate. A falling pass rate is used as it is now, not last month's.</p>
       <ErrorNote error={error} />
       {!orders ? (
@@ -386,5 +406,99 @@ function StylesCard() {
         </table>
       )}
     </Card>
+  )
+}
+
+function NewOrderForm({ onSaved }: { onSaved: () => void }) {
+  const [styles, setStyles] = useState<StyleRow[]>([])
+  const [lines, setLines] = useState<Line[]>([])
+  const [form, setForm] = useState({ id: '', style_id: '', buyer: '', quantity: '', due_date: '', line_ids: [] as string[], good_pieces_before: '0' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    listStyles()
+      .then(setStyles)
+      .catch(() => setStyles([]))
+    listLines()
+      .then(setLines)
+      .catch(() => setLines([]))
+  }, [])
+  const set = (k: keyof typeof form, v: string | string[]) => setForm((f) => ({ ...f, [k]: v }))
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await saveOrder({
+        id: form.id.trim(),
+        style_id: form.style_id,
+        buyer: form.buyer.trim(),
+        quantity: Number(form.quantity),
+        due_date: form.due_date,
+        line_ids: form.line_ids,
+        good_pieces_before: Number(form.good_pieces_before) || 0,
+      })
+      onSaved()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="form" onSubmit={submit} style={{ marginBottom: '1rem' }}>
+      <div className="form-row">
+        <label>
+          <span className="field-label">Order number</span>
+          <input value={form.id} onChange={(e) => set('id', e.target.value)} placeholder="ORD-7900" pattern="[A-Za-z0-9_-]+" required />
+        </label>
+        <label>
+          <span className="field-label">Style</span>
+          <select value={form.style_id} onChange={(e) => set('style_id', e.target.value)} required>
+            <option value="">Choose…</option>
+            {styles.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.id} · {st.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="field-label">Buyer</span>
+          <input value={form.buyer} onChange={(e) => set('buyer', e.target.value)} />
+        </label>
+      </div>
+      <div className="form-row">
+        <label>
+          <span className="field-label">Pieces ordered</span>
+          <input type="number" min={1} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} required />
+        </label>
+        <label>
+          <span className="field-label">Ship by</span>
+          <input type="date" value={form.due_date} onChange={(e) => set('due_date', e.target.value)} required />
+        </label>
+        <label>
+          <span className="field-label">Good pieces already made</span>
+          <input type="number" min={0} value={form.good_pieces_before} onChange={(e) => set('good_pieces_before', e.target.value)} />
+        </label>
+      </div>
+      <div className="row">
+        <span className="field-label">Lines making it</span>
+        {lines.map((l) => (
+          <label key={l.id} className="row small">
+            <input
+              type="checkbox"
+              checked={form.line_ids.includes(l.id)}
+              onChange={(e) => set('line_ids', e.target.checked ? [...form.line_ids, l.id] : form.line_ids.filter((x) => x !== l.id))}
+            />
+            {l.name}
+          </label>
+        ))}
+        <button className="btn btn-primary" disabled={busy || form.line_ids.length === 0}>
+          {busy ? 'Saving…' : 'Save order'}
+        </button>
+      </div>
+      <ErrorNote error={error} />
+    </form>
   )
 }

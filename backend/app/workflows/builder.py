@@ -21,7 +21,11 @@ Triggers:
 - event "style.started": runs when a line starts making a new style.
 
 Metrics for conditions (percentages are numbers from 0 to 100):
-- defect_rate: percent of inline-inspected pieces that failed, per line, for the day so far.
+- defect_rate: percent of inline-inspected pieces that failed, per line, for the day so far; with
+  `hours`, only the last N hours ("passes 3% within an hour" means defect_rate > 3 with hours 1).
+- repeat_defect: how many of a line's latest failed pieces in a row have the same defect type from
+  the same step (inspection.completed only). "The same defect from the same step 3 times in a row"
+  means repeat_defect >= 3.
 - batch_pass_rate: percent of measured pieces in a batch that were within tolerance.
 - batch_status: the batch result, compared with == or != against pass, fail or check_by_hand.
 - output_vs_target: a line's average pieces an hour over the last `hours` recorded hours, as a
@@ -124,6 +128,7 @@ _METRIC_TEXT = {
     "batch_pass_rate": "batch pass rate",
     "batch_status": "batch result",
     "output_vs_target": "output",
+    "repeat_defect": "the same defect from the same step",
 }
 _OP_TEXT = {">": "above", ">=": "at or above", "<": "below", "<=": "at or below", "==": "is", "!=": "is not"}
 _ROLE_TEXT = {
@@ -149,6 +154,12 @@ def summarize(wf: Workflow) -> str:
         parts = []
         for c in wf.conditions:
             target = c.status if c.metric == "batch_status" else f"{c.value:g}%"
+            if c.metric == "repeat_defect":
+                scope = f" on {c.line_id}" if c.line_id else ""
+                parts.append(f"the same defect comes from the same step{scope} {c.value:g} times in a row")
+                continue
+            if c.metric == "defect_rate" and c.hours:
+                target += f" over the last {c.hours} hour{'s' if c.hours != 1 else ''}"
             if c.metric == "output_vs_target":
                 target += f" of target, averaged over {c.hours or 1} hour{'s' if (c.hours or 1) != 1 else ''}"
             scope = f" on {c.line_id}" if c.line_id else ""

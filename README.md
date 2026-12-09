@@ -32,9 +32,10 @@ UI captures (dashboard, annotated measurement, workflow builder) go in [docs/scr
 |---|---|
 | Time study | Gemini watches a video, times every cycle and work element → SMV with rating and allowances |
 | Line planning | OR-Tools balances operations across workers; Gemini explains the result in plain words |
-| Inline quality | Piece photo + golden sample → defects, where they are, and the step that likely caused them |
-| Final measurement | ArUco marker mat + Gemini points of measure + OpenCV → cm → pass / fail / check by hand |
-| Manager workflows | Plain-language request → workflow JSON → review → ADK agent runs it, with approval for big actions |
+| Inline quality | Piece photo + golden sample → defects, where they are, and the step that likely caused them. A small anomaly model per style (trained on good photos only, runs offline on the tablet too) screens first and zooms Gemini onto anything odd; inspectors correct results, and the app scores Gemini and the model on those corrections. Hands-free: say "fail, skipped stitches at the collar" (Gemini Live) |
+| Final measurement | ArUco marker mat + Gemini points of measure + OpenCV edge snapping → cm ± uncertainty → pass / fail / check by hand. Lots are judged with ISO 2859-1 AQL sampling |
+| Manager workflows | Plain-language request → workflow JSON → review → ADK agent runs it, with approval for big actions. Conditions include defect rate over the last N hours and the same defect N pieces in a row |
+| Production | Hourly output vs target, orders and whether they will ship on time |
 | Dashboard | Line speed, bottleneck, defect rate, pass rate, items to approve |
 
 Controls: user roles, human approval, an audit log, run limits, and "check by hand" when the AI isn't sure.
@@ -106,11 +107,11 @@ Work is tracked as issues on the project board. Each issue names a backup owner;
 
 - **Gemini API** (`google-genai`): video time studies, defect detection, points of measure, workflow generation and plain-language explanations
 - **Agent Development Kit (ADK)**: a coordinator agent plus role helpers (supervisor, quality inspector, merchandiser), each with a small fixed set of tools
-- **Gemini Live API**: voice review ("ignore cycle 3"), stretch goal
+- **Gemini Live API**: voice review of a time study ("ignore cycle 3") and hands-free inspection ("pass", "fail, stain on the pocket")
 - **Google AI Studio**: prompt testing and API keys
 - **Google OR-Tools**: line balancing
-- **Firebase** (Auth + Firestore), **Cloud Scheduler**, **Gmail / Google Chat**, **Cloud Run** (optional hosting)
-- **Model Armor**: screening workflow requests, stretch goal
+- **Firebase** (Auth + Firestore + Hosting), **Cloud Run**, **Cloud Storage** (big videos, signed upload URLs), **Cloud Scheduler**, **Gmail / Google Chat**
+- **Model Armor**: screens what managers type into the workflow builder (template made by `scripts/deploy.sh setup`)
 - **Google Antigravity**: used to build parts of the project (screenshots in `docs/antigravity/`)
 
 ## Using AI responsibly
