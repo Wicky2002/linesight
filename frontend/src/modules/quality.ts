@@ -1,5 +1,5 @@
 /** Inline quality check (issue #6, backend/app/routers/quality.py). */
-import { apiOrMock, type Result } from '../api/client'
+import { apiFetch, apiOrMock, json, type Result } from '../api/client'
 import sampleCheck from '@examples/quality-check.json'
 import sampleList from '@examples/quality-inspections.json'
 
@@ -41,6 +41,36 @@ export type Inspection = {
   inspector_id?: string
   source?: string
   created_at: string
+  /** The anomaly model's view, when the style has one (backend/app/quality/anomaly.py). */
+  anomaly?: { score: number; threshold: number; flagged: boolean; ratio?: number; heatmap?: number[]; grid?: number; box: number[] | null }
+  screened_by?: 'gemini' | 'anomaly' | 'anomaly+gemini'
+  gemini?: { result: string; defects: string[] }
+  review?: { true_result: 'pass' | 'fail'; true_defects: string[]; agreed: boolean; note?: string; by: string; at: string }
+}
+
+export type SourceScore = { precision: number | null; recall: number | null; f1: number | null; tp: number; fp: number; fn: number }
+
+/** GET /quality/scores: Gemini and the anomaly model measured on the inspectors' labels. */
+export type QualityScores = {
+  style_id: string | null
+  labelled: number
+  gemini: SourceScore
+  anomaly: SourceScore
+  by_defect: Record<string, { gemini: { recall: number | null; pieces: number }; anomaly: { recall: number | null; pieces: number }; use: 'gemini' | 'anomaly' }>
+  skip_gemini_when_normal: boolean
+  anomaly_flags_are_notes: boolean
+  rule: string
+}
+
+export function reviewInspection(
+  id: string,
+  body: { agree: boolean; true_result?: 'pass' | 'fail'; true_defects?: string[]; note?: string },
+): Promise<Inspection> {
+  return apiFetch<Inspection>(`/quality/inspections/${encodeURIComponent(id)}/review`, json(body)).then(normalizeInspection)
+}
+
+export function getScores(styleId: string): Promise<QualityScores> {
+  return apiFetch<QualityScores>(`/quality/scores?style_id=${encodeURIComponent(styleId)}`)
 }
 
 /** Seed and older documents may lack optional fields; make them safe to render. */

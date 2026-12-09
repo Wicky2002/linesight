@@ -311,3 +311,8 @@ tr.row-excluded td:last-child { text-decoration: none; }
 .voice-log li { padding: 0.15rem 0; }
 .voice-done strong { color: var(--pass); }
 .voice-error strong { color: var(--fail); }
+
+/* Quality: review bar under a result */
+.btn-small { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
+.review-bar { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.6rem; }
+.review-bar select { width: auto; }

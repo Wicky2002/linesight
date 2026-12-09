@@ -45,6 +45,7 @@ COLLECTIONS = (
     "orders",
     "style_changes",
     "time_study_tasks",
+    "anomaly_models",
     "audit_log",
 )
 
