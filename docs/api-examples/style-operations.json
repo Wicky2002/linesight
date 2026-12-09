@@ -5,7 +5,8 @@
     "sequence": 1,
     "name": "Shoulder join",
     "machine": "overlock",
-    "smv": 0.45
+    "smv": 0.45,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-02",
@@ -13,7 +14,8 @@
     "sequence": 2,
     "name": "Collar attach",
     "machine": "single needle",
-    "smv": 0.85
+    "smv": 0.85,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-03",
@@ -21,7 +23,8 @@
     "sequence": 3,
     "name": "Placket set",
     "machine": "single needle",
-    "smv": 1.1
+    "smv": 1.1,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-04",
@@ -29,7 +32,8 @@
     "sequence": 4,
     "name": "Sleeve attach",
     "machine": "overlock",
-    "smv": 0.95
+    "smv": 0.95,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-05",
@@ -37,7 +41,8 @@
     "sequence": 5,
     "name": "Side seam",
     "machine": "overlock",
-    "smv": 0.7
+    "smv": 0.7,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-06",
@@ -45,7 +50,8 @@
     "sequence": 6,
     "name": "Sleeve hem",
     "machine": "flatlock",
-    "smv": 0.5
+    "smv": 0.5,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-07",
@@ -53,7 +59,8 @@
     "sequence": 7,
     "name": "Bottom hem",
     "machine": "flatlock",
-    "smv": 0.55
+    "smv": 0.55,
+    "created_at": "2026-12-09T04:30:00+00:00"
   },
   {
     "id": "op-08",
@@ -61,6 +68,7 @@
     "sequence": 8,
     "name": "Label attach",
     "machine": "single needle",
-    "smv": 0.3
+    "smv": 0.3,
+    "created_at": "2026-12-09T04:30:00+00:00"
   }
 ]

@@ -35,7 +35,7 @@ export type TimeStudy = {
   flags: string[]
   check_by_hand: boolean
   confidence: number
-  model?: string
+  model?: string | null
   notes?: string
 }
 
@@ -61,7 +61,7 @@ export function median(xs: number[]): number {
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
-/** SMV = mean(kept cycles) × rating × (1 + allowance), in minutes. */
+/** SMV = mean(kept cycles) × rating × (1 + allowance), in minutes, 2 decimals like the backend (#2). */
 export function recompute(study: TimeStudy, changes: { excluded?: number[]; rating?: number; allowance?: number }): TimeStudy {
   const excluded = new Set(changes.excluded ?? study.cycles.filter((c) => c.excluded).map((c) => c.index))
   const rating = changes.rating ?? study.rating
@@ -81,7 +81,7 @@ export function recompute(study: TimeStudy, changes: { excluded?: number[]; rati
     allowance,
     median_cycle_s: med,
     observed_min: round(observedMin, 4),
-    smv: round(observedMin * rating * (1 + allowance), 3),
+    smv: round(observedMin * rating * (1 + allowance), 2),
   }
 }
 

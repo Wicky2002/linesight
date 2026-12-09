@@ -1,240 +1,321 @@
 {
-  "id": "ts_demo_001",
-  "style_id": "ST-1042",
-  "operation_id": "op-08",
-  "operation": "Label attach",
-  "line_id": "L1",
-  "fps": 2,
-  "video_seconds": 137.1,
+  "created_at": "2026-12-09T04:30:00+00:00",
+  "fps": 2.0,
+  "video_seconds": 134.5,
   "cycles": [
     {
       "index": 1,
       "start_s": 1.5,
       "end_s": 16.7,
       "duration_s": 15.2,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 1.5,
+          "end_s": 4.5,
           "duration_s": 3.0
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 4.5,
+          "end_s": 8.3,
           "duration_s": 3.8
         },
         {
           "name": "Sew",
+          "start_s": 8.3,
+          "end_s": 15.2,
           "duration_s": 6.9
         },
         {
           "name": "Aside",
+          "start_s": 15.2,
+          "end_s": 16.7,
           "duration_s": 1.5
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 2,
-      "start_s": 17.1,
-      "end_s": 33.0,
+      "start_s": 16.7,
+      "end_s": 32.6,
       "duration_s": 15.9,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 16.7,
+          "end_s": 19.9,
           "duration_s": 3.2
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 19.9,
+          "end_s": 23.9,
           "duration_s": 4.0
         },
         {
           "name": "Sew",
+          "start_s": 23.9,
+          "end_s": 31.0,
           "duration_s": 7.1
         },
         {
           "name": "Aside",
+          "start_s": 31.0,
+          "end_s": 32.6,
           "duration_s": 1.6
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 3,
-      "start_s": 33.4,
-      "end_s": 55.8,
+      "start_s": 32.6,
+      "end_s": 55.0,
       "duration_s": 22.4,
-      "flag": "slow",
-      "flag_reason": "Operator re-positioned the label twice",
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 32.6,
+          "end_s": 37.1,
           "duration_s": 4.5
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 37.1,
+          "end_s": 42.7,
           "duration_s": 5.6
         },
         {
           "name": "Sew",
+          "start_s": 42.7,
+          "end_s": 52.8,
           "duration_s": 10.1
         },
         {
           "name": "Aside",
+          "start_s": 52.8,
+          "end_s": 55.0,
           "duration_s": 2.2
         }
-      ]
+      ],
+      "flag": "slow",
+      "flag_reason": "Cycle 3 is 43% slower than the median (22.4s vs 15.7s)",
+      "excluded": false
     },
     {
       "index": 4,
-      "start_s": 56.2,
-      "end_s": 71.2,
+      "start_s": 55.0,
+      "end_s": 70.0,
       "duration_s": 15.0,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 55.0,
+          "end_s": 58.0,
           "duration_s": 3.0
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 58.0,
+          "end_s": 61.8,
           "duration_s": 3.8
         },
         {
           "name": "Sew",
+          "start_s": 61.8,
+          "end_s": 68.5,
           "duration_s": 6.7
         },
         {
           "name": "Aside",
+          "start_s": 68.5,
+          "end_s": 70.0,
           "duration_s": 1.5
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 5,
-      "start_s": 71.6,
-      "end_s": 87.2,
+      "start_s": 70.0,
+      "end_s": 85.6,
       "duration_s": 15.6,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 70.0,
+          "end_s": 73.1,
           "duration_s": 3.1
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 73.1,
+          "end_s": 77.0,
           "duration_s": 3.9
         },
         {
           "name": "Sew",
+          "start_s": 77.0,
+          "end_s": 84.0,
           "duration_s": 7.0
         },
         {
           "name": "Aside",
+          "start_s": 84.0,
+          "end_s": 85.6,
           "duration_s": 1.6
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 6,
-      "start_s": 87.6,
-      "end_s": 103.7,
+      "start_s": 85.6,
+      "end_s": 101.7,
       "duration_s": 16.1,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 85.6,
+          "end_s": 88.8,
           "duration_s": 3.2
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 88.8,
+          "end_s": 92.8,
           "duration_s": 4.0
         },
         {
           "name": "Sew",
+          "start_s": 92.8,
+          "end_s": 100.1,
           "duration_s": 7.3
         },
         {
           "name": "Aside",
+          "start_s": 100.1,
+          "end_s": 101.7,
           "duration_s": 1.6
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 7,
-      "start_s": 104.1,
-      "end_s": 119.5,
+      "start_s": 101.7,
+      "end_s": 117.1,
       "duration_s": 15.4,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 101.7,
+          "end_s": 104.8,
           "duration_s": 3.1
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 104.8,
+          "end_s": 108.7,
           "duration_s": 3.9
         },
         {
           "name": "Sew",
+          "start_s": 108.7,
+          "end_s": 115.6,
           "duration_s": 6.9
         },
         {
           "name": "Aside",
+          "start_s": 115.6,
+          "end_s": 117.1,
           "duration_s": 1.5
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     },
     {
       "index": 8,
-      "start_s": 119.9,
-      "end_s": 135.7,
+      "start_s": 117.1,
+      "end_s": 132.9,
       "duration_s": 15.8,
-      "flag": null,
-      "flag_reason": null,
-      "excluded": false,
+      "complete": true,
       "elements": [
         {
           "name": "Pick up",
+          "start_s": 117.1,
+          "end_s": 120.3,
           "duration_s": 3.2
         },
         {
-          "name": "Position label",
+          "name": "Align",
+          "start_s": 120.3,
+          "end_s": 124.3,
           "duration_s": 4.0
         },
         {
           "name": "Sew",
+          "start_s": 124.3,
+          "end_s": 131.3,
           "duration_s": 7.0
         },
         {
           "name": "Aside",
+          "start_s": 131.3,
+          "end_s": 132.9,
           "duration_s": 1.6
         }
-      ]
+      ],
+      "flag": null,
+      "flag_reason": null,
+      "excluded": false
     }
   ],
-  "median_cycle_s": 15.7,
-  "observed_min": 0.2737,
+  "confidence": 0.86,
+  "notes": "8 complete cycles. In cycle 3 the operator re-positioned the label twice.",
+  "ai_check_by_hand": false,
+  "ai_reasons": [],
+  "model": "gemini-3.5-flash-lite",
+  "elapsed_s": 18.4,
+  "video_deleted": true,
+  "style_id": "ST-1042",
+  "operation_id": "op-08",
+  "operation": "Label attach",
+  "line_id": "L1",
+  "date": "2026-12-09",
+  "by": "u-eng",
   "rating": 1.0,
   "allowance": 0.15,
-  "smv": 0.315,
+  "excluded_cycles": [],
+  "median_cycle_s": 15.7,
+  "observed_min": 0.2737,
+  "basic_min": 0.2737,
+  "smv": 0.31,
   "flags": [
-    "Cycle 3 is 42% slower than the median"
+    "Cycle 3 is 43% slower than the median (22.4s vs 15.7s)"
   ],
   "check_by_hand": false,
-  "confidence": 0.86,
-  "model": "gemini-flash-latest",
-  "notes": "8 complete cycles found. Cycle 3 is much slower than the others.",
-  "video_deleted": true
+  "reasons": [],
+  "id": "ts_demo_001"
 }
