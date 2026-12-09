@@ -125,6 +125,7 @@ Written by `POST /quality/check`. The seed writes yesterday's.
 | created_at, updated_at | string | |
 | activated_at | string | last switched on; a scheduled workflow first runs after this (#16) |
 | last_scheduled_slot | string | the scheduled run already done, e.g. `2026-12-09T08:00+05:30` (#16) |
+| failed_slot, failed_tries | string, int | a scheduled run that raised, and how often (3 tries at most) |
 
 Workflow JSON (`backend/app/workflows/schema.py` is the source of truth):
 
@@ -193,6 +194,7 @@ Written by the workflow agent's `send_alert` tool (and by approved `send_email`)
 | error | string \| null | why the last try failed |
 | sent_at, sent_to | string | when, and the email address it went to (email only) |
 | claimed_at | string | when a run started sending it |
+| retry_after | string | not tried again before this |
 | created_at | string | |
 
 ### audit_log (#17)

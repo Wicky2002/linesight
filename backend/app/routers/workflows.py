@@ -109,6 +109,8 @@ def _scheduler_or_manager(
 def run_due_now(store: StoreDep, caller: Annotated[str, Depends(_scheduler_or_manager)]) -> dict:
     """Run every scheduled workflow whose time has come today, then send queued messages."""
     result = run_due(store)
+    if not result["anything_happened"]:
+        return result  # called every minute: only real work goes in the audit log
     audit.record(
         store,
         actor="system:scheduler" if caller == "scheduler" else f"user:{caller}",

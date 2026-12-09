@@ -28,7 +28,7 @@ async def _scheduler_loop(interval_s: float) -> None:
         await asyncio.sleep(interval_s)
         try:
             result = await run_in_threadpool(run_due, get_store())
-            if result["runs"] or result["delivery"]["sent"] or result["delivery"]["failed"]:
+            if result["anything_happened"]:
                 log.info("scheduler: %s run(s), delivery %s", len(result["runs"]), result["delivery"])
         except Exception:
             log.exception("scheduler check failed")

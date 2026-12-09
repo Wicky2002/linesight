@@ -65,8 +65,13 @@ A manager can also press it: `POST /workflows/run-due` with their sign-in.
 - A scheduled workflow runs **once a day** at its time (factory time, Asia/Colombo), on its days,
   and looks at the previous day's data. A run missed while the API was down is made up later
   the same day, never on another day. A workflow switched on after today's time first runs tomorrow.
-- A channel that is not set up is off: its messages stay `queued` and go out once it is set up.
-- A passing error (Chat busy, network down) is tried again on the next check, up to 3 times.
-  A lasting one (wrong webhook, wrong password, no email address) marks the message `failed`
-  with the reason in `error`.
-- Every sent and failed message, and every run-due call, is in the audit log.
+- If a scheduled run itself fails, later checks try it again, 3 times in all.
+- Two checks at the same moment (a manager's press and the timer) never send a message or run
+  a workflow twice: each is claimed with an atomic update first.
+- A channel that is not set up, or set up wrong (a deleted webhook, a wrong app password), is off:
+  its messages stay `queued` with the reason in `error`, and go out once it is fixed. The
+  run-due answer shows the problem under `delivery.channel_errors`.
+- A passing error (Chat busy, network down) is tried again after 2, then 4 minutes, 3 tries in all.
+  A problem with one message (no email address) marks it `failed` with the reason in `error`.
+- Every sent and failed message, and every run-due call that did something, is in the audit log.
+- With `ALERT_EMAIL_TO`, each copy's subject says who it was for ("LineSight for Ishara Bandara: ...").

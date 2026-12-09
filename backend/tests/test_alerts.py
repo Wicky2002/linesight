@@ -97,7 +97,12 @@ def test_alert_email_to_sends_every_email_to_one_inbox(store) -> None:
     assert email.sent[0][0] == "team@example.org"
 
 
-def test_a_passing_error_is_retried_then_given_up(store) -> None:
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr(deliver_module, "FIRST_RETRY_AFTER", timedelta(0))
+
+
+def test_a_passing_error_is_retried_then_given_up(store, no_wait) -> None:
     queue(store, "m1")
     busy = AlertError("Google Chat said 503 Service Unavailable", retry=True)
     chat = FakeChat(busy, busy, busy)
@@ -110,7 +115,7 @@ def test_a_passing_error_is_retried_then_given_up(store) -> None:
     assert [a["target"] for a in store.query("audit_log") if a["action"] == "message.failed"] == ["m1"]
 
 
-def test_a_retry_that_works_is_sent(store) -> None:
+def test_a_retry_that_works_is_sent(store, no_wait) -> None:
     queue(store, "m1")
     chat = FakeChat(AlertError("timeout", retry=True))
     assert deliver_queued(store, Channels(chat=chat)).as_dict()["retrying"] == 1
@@ -161,6 +166,81 @@ def test_delivery_stops_at_the_limit_oldest_first(store) -> None:
     assert [m["id"] for m in store.query("messages", where=[("status", "==", "sent")])] == ["m0", "m1"]
 
 
+def test_a_message_waits_before_its_next_try(store) -> None:
+    queue(store, "m1")
+    chat = FakeChat(AlertError("busy", retry=True))
+    deliver_queued(store, Channels(chat=chat))
+    msg = store.get("messages", "m1")
+    wait = datetime.fromisoformat(msg["retry_after"]) - datetime.now(FACTORY_TZ)
+    assert timedelta(minutes=1) < wait <= timedelta(minutes=2)
+    assert deliver_queued(store, Channels(chat=chat)).as_dict()["sent"] == 0  # not yet
+    store.set("messages", "m1", {"retry_after": "2000-01-01T00:00:00+00:00"}, merge=True)
+    assert deliver_queued(store, Channels(chat=chat)).as_dict()["sent"] == 1
+
+
+def test_a_broken_channel_keeps_its_messages_for_after_the_fix(store) -> None:
+    for i in range(3):
+        queue(store, f"c{i}")
+    queue(store, "e1", channel="email", to="u-merch")
+    deleted = AlertError("Google Chat said 404 Not Found", retry=False, channel_broken=True)
+    chat, email = FakeChat(deleted), FakeEmail()
+
+    report = deliver_queued(store, Channels(chat=chat, email=email)).as_dict()
+
+    assert report["channel_errors"] == {"chat": "Google Chat said 404 Not Found"}
+    assert report["waiting_for_setup"] == 3 and report["sent"] == 1  # email still works
+    assert chat.sent == [] and len(email.sent) == 1  # one try on Chat, not three
+    assert {store.get("messages", f"c{i}")["status"] for i in range(3)} == {"queued"}
+    assert "attempts" not in store.get("messages", "c0")
+    # Fixed: all three go out.
+    assert deliver_queued(store, Channels(chat=FakeChat())).as_dict()["sent"] == 3
+
+
+def test_an_unexpected_error_does_not_stop_the_batch(store, no_wait) -> None:
+    queue(store, "m1", created_at="2026-12-09T01:00:00+00:00")
+    queue(store, "m2", created_at="2026-12-09T02:00:00+00:00")
+
+    class Buggy(FakeChat):
+        def send(self, text):
+            if "first" in text:
+                raise KeyError("oops")
+            super().send(text)
+
+    store.set("messages", "m1", {"body": "first"}, merge=True)
+    report = deliver_queued(store, Channels(chat=Buggy())).as_dict()
+    assert report["sent"] == 1 and report["retrying"] == 1
+    assert store.get("messages", "m1")["error"] == "Unexpected error: 'oops'"
+
+
+def test_a_message_another_run_claimed_is_skipped(store, monkeypatch) -> None:
+    queue(store, "m1")
+    real = store.update_if
+
+    def claimed_first(collection, doc_id, expect, data):
+        real(collection, doc_id, expect, {"status": "sending", "claimed_at": "2099-01-01T00:00:00+00:00"})
+        return real(collection, doc_id, expect, data)
+
+    monkeypatch.setattr(store, "update_if", claimed_first)
+    chat = FakeChat()
+    deliver_queued(store, Channels(chat=chat))
+    assert chat.sent == []
+
+
+def test_update_if(store) -> None:
+    store.set("messages", "m", {"status": "queued"})
+    assert store.update_if("messages", "m", {"status": "queued", "claimed_at": None}, {"status": "sending"})
+    assert store.update_if("messages", "m", {"status": "queued"}, {"status": "sending"}) is None
+    assert store.update_if("messages", "missing", {}, {"status": "x"}) is None
+    assert store.get("messages", "m")["status"] == "sending"
+
+
+def test_shared_inbox_subject_says_who_it_is_for(store) -> None:
+    queue(store, "m1", channel="email", to="u-merch", body="Batch B-102 failed")
+    email = FakeEmail()
+    deliver_queued(store, Channels(email=email, email_to="team@example.org"))
+    assert email.sent[0][1] == "LineSight for Ishara Bandara: Batch B-102 failed"
+
+
 def test_text_formats() -> None:
     assert chat_text({"body": "Hi"}) == "*LineSight* · for team\nHi"
     assert email_subject({"body": ""}) == "LineSight: Alert"
@@ -179,6 +259,29 @@ def test_channels_from_settings() -> None:
     )
     assert isinstance(on.chat, ChatChannel) and isinstance(on.email, EmailChannel)
     assert on.email.sender == "me@gmail.com" and on.email_to == ""
+
+
+def test_gmail_app_password_spaces_are_dropped_only_for_gmail() -> None:
+    from app.config import settings
+
+    gmail = dataclasses.replace(settings, smtp_user="me@gmail.com", smtp_password="abcd efgh ijkl mnop")
+    assert Channels.from_settings(gmail).email.password == "abcdefghijklmnop"
+    other = dataclasses.replace(gmail, smtp_host="smtp.example.org", smtp_password="my pass")
+    assert Channels.from_settings(other).email.password == "my pass"
+
+
+def test_a_mistyped_webhook_turns_chat_off_but_not_email(store) -> None:
+    from app.config import settings
+
+    s = dataclasses.replace(
+        settings, google_chat_webhook_url="http://chat.googleapis.com/x", smtp_user="me@gmail.com", smtp_password="p"
+    )
+    channels = Channels.from_settings(s)
+    assert channels.chat is None and channels.email is not None
+    queue(store, "m1")
+    report = deliver_queued(store, channels).as_dict()
+    assert "must start with https://chat.googleapis.com/" in report["channel_errors"]["chat"]
+    assert report["waiting_for_setup"] == 1
 
 
 # --- channels -------------------------------------------------------------------------
@@ -202,15 +305,19 @@ def test_chat_posts_json_text(monkeypatch) -> None:
     assert seen["headers"]["Content-type"].startswith("application/json")
 
 
-@pytest.mark.parametrize(("code", "retry"), [(400, False), (404, False), (429, True), (500, True), (503, True)])
-def test_chat_errors_never_show_the_webhook(monkeypatch, code, retry) -> None:
+@pytest.mark.parametrize(
+    ("code", "retry", "broken"),
+    [(400, False, False), (403, False, True), (404, False, True), (429, True, False), (503, True, False)],
+)
+def test_chat_errors_never_show_the_webhook(monkeypatch, code, retry, broken) -> None:
     def fail(request, timeout):
         raise urllib.error.HTTPError(request.full_url, code, "Nope", {}, None)
 
     monkeypatch.setattr(channels_module.urllib.request, "urlopen", fail)
     with pytest.raises(AlertError) as exc:
         ChatChannel(WEBHOOK).send("x")
-    assert exc.value.retry is retry and "token" not in str(exc.value) and str(code) in str(exc.value)
+    assert exc.value.retry is retry and exc.value.channel_broken is broken
+    assert "token" not in str(exc.value) and str(code) in str(exc.value)
 
 
 def test_chat_network_error_is_retried(monkeypatch) -> None:
@@ -267,24 +374,30 @@ def test_email_uses_starttls_then_logs_in(smtp) -> None:
     ]
 
 
+def test_a_line_break_in_an_address_is_refused(smtp) -> None:
+    with pytest.raises(AlertError, match="Not a valid email address") as exc:
+        EmailChannel("h", 587, "u", "p", "u").send("kasun@x.com\nBcc: all@x.com", "S", "B")
+    assert exc.value.retry is False and smtp.instances == []
+
+
 def test_email_on_port_465_uses_ssl(smtp) -> None:
     EmailChannel("smtp.gmail.com", 465, "me@gmail.com", "p", "me@gmail.com").send("you@x.org", "S", "B")
     assert "starttls" not in smtp.instances[0].calls
 
 
 @pytest.mark.parametrize(
-    ("error", "retry", "text"),
+    ("error", "retry", "broken", "text"),
     [
-        (smtplib.SMTPAuthenticationError(535, b"bad"), False, "refused the login"),
-        (smtplib.SMTPRecipientsRefused({"you@x.org": (550, b"no")}), False, "refused the address you@x.org"),
-        (smtplib.SMTPServerDisconnected("gone"), True, "Could not send the email"),
+        (smtplib.SMTPAuthenticationError(535, b"bad"), False, True, "refused the login"),
+        (smtplib.SMTPRecipientsRefused({"you@x.org": (550, b"no")}), False, False, "refused the address you@x.org"),
+        (smtplib.SMTPServerDisconnected("gone"), True, False, "Could not send the email"),
     ],
 )
-def test_email_errors(smtp, error, retry, text) -> None:
+def test_email_errors(smtp, error, retry, broken, text) -> None:
     smtp.fail_with = error
     with pytest.raises(AlertError, match=text) as exc:
         EmailChannel("h", 587, "u", "secret-pass", "u").send("you@x.org", "S", "B")
-    assert exc.value.retry is retry and "secret-pass" not in str(exc.value)
+    assert exc.value.retry is retry and exc.value.channel_broken is broken and "secret-pass" not in str(exc.value)
     assert smtp.instances[0].calls[-1] == "quit"  # the connection is closed
 
 
@@ -351,18 +464,54 @@ def test_run_due_runs_once_and_sends_the_report(store) -> None:
     assert again["runs"] == [] and len(email.sent) == 1
 
 
-def test_one_failing_workflow_does_not_stop_the_rest(store, monkeypatch) -> None:
+def test_a_failing_scheduled_run_is_tried_three_times(store, monkeypatch) -> None:
     active_report(store)
+    real = schedule.runtime.run_workflow
+    calls = []
 
     def boom(*args, **kwargs):
+        calls.append(1)
         raise RuntimeError("store down")
 
     monkeypatch.setattr(schedule.runtime, "run_workflow", boom)
-    result = schedule.run_due(store, at("2026-12-09", "08:01"), Channels())
-    assert result["runs"][0]["status"] == "failed"
-    assert any(a["action"] == "workflow.failed" for a in store.query("audit_log"))
-    # It is not retried every minute.
-    assert schedule.run_due(store, at("2026-12-09", "08:02"), Channels())["runs"] == []
+    for minute in ("01", "02", "03", "04"):
+        schedule.run_due(store, at("2026-12-09", f"08:{minute}"), Channels())
+    assert len(calls) == schedule.MAX_TRIES
+    tries = [a["details"]["try"] for a in store.query("audit_log") if a["action"] == "workflow.failed"]
+    assert tries == [1, 2, 3]
+    # Tomorrow is a new slot.
+    monkeypatch.setattr(schedule.runtime, "run_workflow", real)
+    assert schedule.run_due(store, at("2026-12-10", "08:01"), Channels())["runs"][0]["status"] == "done"
+
+
+def test_a_failed_try_then_success(store, monkeypatch) -> None:
+    active_report(store)
+    real = schedule.runtime.run_workflow
+    outcomes = [RuntimeError("blip")]
+
+    def flaky(*args, **kwargs):
+        if outcomes:
+            raise outcomes.pop()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(schedule.runtime, "run_workflow", flaky)
+    assert schedule.run_due(store, at("2026-12-09", "08:01"), Channels())["runs"][0]["status"] == "failed"
+    assert schedule.run_due(store, at("2026-12-09", "08:02"), Channels())["runs"][0]["status"] == "done"
+    assert schedule.run_due(store, at("2026-12-09", "08:03"), Channels())["runs"] == []
+
+
+def test_a_slot_another_check_claimed_is_skipped(store, monkeypatch) -> None:
+    active_report(store)
+    real_due = schedule.due_workflows
+
+    def due_then_claimed(store_, now):
+        due = real_due(store_, now)
+        store_.set("workflows", "wf-report", {"last_scheduled_slot": due[0][1]}, merge=True)  # the other check
+        return due
+
+    monkeypatch.setattr(schedule, "due_workflows", due_then_claimed)
+    assert schedule.run_due(store, at("2026-12-09", "08:01"), Channels())["runs"] == []
+    assert store.query("workflow_runs") == []
 
 
 # --- endpoint ---------------------------------------------------------------------------
@@ -383,7 +532,7 @@ def test_run_due_endpoint_auth(client, anon, token) -> None:
     assert anon.post("/workflows/run-due", headers={"X-Scheduler-Token": "wrong"}).status_code == 401
     r = anon.post("/workflows/run-due", headers={"X-Scheduler-Token": token})
     assert r.status_code == 200, r.text
-    assert set(r.json()) == {"checked_at", "runs", "delivery"}
+    assert set(r.json()) == {"checked_at", "runs", "delivery", "anything_happened"}
     assert client.post("/workflows/run-due").status_code == 200  # a manager can press it too
 
 
@@ -402,6 +551,10 @@ def test_run_due_endpoint_runs_and_audits(client, store, token) -> None:
     assert body["delivery"]["waiting_for_setup"] == 1  # Gmail is not set up in tests
     entry = next(a for a in store.query("audit_log") if a["action"] == "workflow.run_due")
     assert entry["actor"] == "system:scheduler" and entry["details"]["runs"][0]["workflow_id"] == "wf-report"
+    # A check with nothing to do leaves no audit entry (Cloud Scheduler calls every minute).
+    before = len(store.query("audit_log"))
+    assert client.post("/workflows/run-due", headers={"X-Scheduler-Token": token}).json()["anything_happened"] is False
+    assert len(store.query("audit_log")) == before
 
 
 def test_activating_records_when(client, store) -> None:
