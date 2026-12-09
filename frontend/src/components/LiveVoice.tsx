@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch, errorMessage } from '../api/client'
+import { MicIcon } from './icons'
 
 type Line = { who: 'you' | 'gemini' | 'done' | 'error'; text: string }
 export type CallOutcome = { ok: boolean; text: string }
@@ -36,7 +37,7 @@ function toBase64Pcm16(samples: Float32Array): string {
 function fromBase64Pcm16(data: string): Float32Array {
   const bin = atob(data)
   const pcm = new Int16Array(bin.length / 2)
-  for (let i = 0; i < pcm.length; i++) pcm[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16
+  for (let i = 0; i < pcm.length; i++) pcm[i] = ((bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16) >> 16
   return Float32Array.from(pcm, (v) => v / 0x8000)
 }
 
@@ -57,7 +58,10 @@ export function LiveVoice({ tokenPath, instruction, tools, onCall, label, greeti
     setLog([])
     const cleanup: (() => void)[] = []
     const stop = () => {
-      cleanup.splice(0).reverse().forEach((f) => f())
+      cleanup
+        .splice(0)
+        .reverse()
+        .forEach((f) => f())
       stopRef.current = null
       setState('off')
     }
@@ -79,13 +83,7 @@ export function LiveVoice({ tokenPath, instruction, tools, onCall, label, greeti
 
       const session = await ai.live.connect({
         model,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          systemInstruction: instruction(),
-          tools: tools as never,
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-        },
+        config: { responseModalities: [Modality.AUDIO], systemInstruction: instruction(), tools: tools as never, inputAudioTranscription: {}, outputAudioTranscription: {} },
         callbacks: {
           onmessage: (msg) => {
             const content = msg.serverContent
@@ -175,8 +173,8 @@ export function LiveVoice({ tokenPath, instruction, tools, onCall, label, greeti
     <div className="voice-review">
       <div className="row">
         {state === 'off' ? (
-          <button type="button" className="btn btn-sm" onClick={() => void start()} title="Gemini Live">
-            🎤 {label}
+          <button type="button" className="btn btn-sm btn-icon" onClick={() => void start()} title="Gemini Live">
+            <MicIcon size={15} /> {label}
           </button>
         ) : (
           <button type="button" className="btn btn-sm btn-primary" onClick={() => stopRef.current?.()} disabled={state === 'starting'}>

@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth'
 import { ROLE_LABELS } from '../auth/roles'
 import { visibleNav, type NavItem } from '../nav'
 import { ThemeSwitch } from './ThemeSwitch'
+import { Logo } from '../components/icons'
 
 export function AppLayout() {
   const { user, demoMode, signOut } = useAuth()
@@ -15,9 +16,7 @@ export function AppLayout() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden>
-            ▦
-          </span>
+          <Logo />
           LineSight
         </div>
         <nav aria-label="Main">

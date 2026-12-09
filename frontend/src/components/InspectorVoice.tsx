@@ -5,6 +5,7 @@ import { Card, ErrorNote } from './ui'
 import { LiveVoice } from './LiveVoice'
 import { describe, fromCall, INSPECT_TOOLS, inspectInstruction, parseSpoken, recordSpoken } from '../modules/inspectorVoice'
 import type { Operation } from '../modules/styles'
+import { useLineName } from './useCatalog'
 
 type Recognition = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start: () => void }
 
@@ -14,6 +15,7 @@ function speechRecognition(): (new () => Recognition) | null {
 }
 
 export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: string; lineId: string; ops: Operation[]; onSaved: () => void }) {
+  const lineName = useLineName()
   const [text, setText] = useState('')
   const [log, setLog] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +52,7 @@ export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: str
 
   return (
     <Card title="Hands-free inspection">
-      <p className="card-sub">Hold the garment and say the result: "pass", or "minor stain, left pocket". Each one is saved for {lineId}.</p>
+      <p className="card-sub">Hold the garment and say the result: "pass", or "minor stain, left pocket". Each one is saved for {lineName(lineId)}.</p>
       <LiveVoice
         tokenPath="/quality/live-token"
         instruction={() => inspectInstruction(ctx.current.ops)}

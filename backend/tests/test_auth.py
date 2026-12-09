@@ -68,3 +68,19 @@ def test_require_rejects_unknown_roles() -> None:
 def test_api_prefix_from_firebase_hosting_is_accepted(anon) -> None:
     assert anon.get("/api/health").json()["status"] == "ok"
     assert anon.get("/health").json()["status"] == "ok"
+
+
+def test_audit_log_names_people(client, store) -> None:
+    from tests.conftest import bearer
+
+    store.set("users", "u-named", {"name": "Nimal Perera", "role": "inspector"})
+    store.add(
+        "audit_log",
+        {"actor": "user:u-named", "action": "quality.manual", "target": "x", "created_at": "2099-01-01T00:00:00"},
+    )
+    store.add(
+        "audit_log",
+        {"actor": "ai:quality", "action": "quality.check", "target": "y", "created_at": "2099-01-01T00:00:01"},
+    )
+    rows = client.get("/audit?limit=2", headers=bearer("manager")).json()
+    assert [r.get("actor_name") for r in rows] == [None, "Nimal Perera"]
