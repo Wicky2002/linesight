@@ -48,7 +48,7 @@ class Settings:
     smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", "smtp.gmail.com").strip())
     smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT") or "587"))
     smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", "").strip())
-    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", "").replace(" ", ""))
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", "").strip())
     # Every email alert goes here instead of the person's own address (e.g. the team's demo inbox).
     alert_email_to: str = field(default_factory=lambda: os.getenv("ALERT_EMAIL_TO", "").strip())
     # Cloud Scheduler sends this in X-Scheduler-Token when it calls POST /workflows/run-due.

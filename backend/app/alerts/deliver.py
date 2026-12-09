@@ -4,12 +4,15 @@ The workflow agent's send_alert tool and approved send_email requests write `mes
 documents with status "queued". deliver_queued() sends them:
 
     queued -> sending -> sent
-                      -> queued again (a passing error, up to MAX_ATTEMPTS tries)
-                      -> failed (a lasting error, or out of tries)
+                      -> queued again, after a wait (a passing error; MAX_ATTEMPTS tries in all)
+                      -> failed (a lasting error for this message, or out of tries)
 
-A channel with no settings is off: its messages stay queued, so they go out once it is set
-up. Every message is claimed ("sending") before it is sent, so a run that overlaps another
-skips it; one stuck in "sending" (the process died) is picked up again after STALE_AFTER.
+A message is claimed ("sending") with an atomic update before it is sent, so two runs at
+the same time never send it twice; one stuck in "sending" (the process died) is picked up
+again after STALE_AFTER.
+
+A channel that is not set up, or whose setup is wrong (bad Gmail password, deleted Chat
+webhook), is off: its messages stay queued and go out once it is fixed.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from typing import Any, Protocol
 from app import audit
 from app.alerts.channels import AlertError, ChatChannel, EmailChannel
 from app.config import Settings, settings
-from app.db import Doc, Store, now_iso
+from app.db import Doc, Store
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +33,7 @@ ACTOR = "system:alerts"
 MAX_ATTEMPTS = 3
 BATCH_SIZE = 50
 STALE_AFTER = timedelta(minutes=10)
+FIRST_RETRY_AFTER = timedelta(minutes=2)  # then 4 minutes: three tries span about 6 minutes
 
 
 class Chat(Protocol):
@@ -45,14 +49,22 @@ class Channels:
     chat: Chat | None = None
     email: Email | None = None
     email_to: str = ""  # every email goes here when set
+    setup_errors: dict[str, str] = field(default_factory=dict)  # channel -> what is wrong
 
     @classmethod
     def from_settings(cls, s: Settings = settings) -> Channels:
-        chat = ChatChannel(s.google_chat_webhook_url) if s.google_chat_webhook_url else None
-        email = None
+        channels = cls(email_to=s.alert_email_to)
+        if s.google_chat_webhook_url:
+            try:
+                channels.chat = ChatChannel(s.google_chat_webhook_url)
+            except ValueError as exc:  # a typo must not stop email alerts too
+                channels.setup_errors["chat"] = str(exc)
+                log.warning("Google Chat alerts are off: %s", exc)
         if s.smtp_user and s.smtp_password:
-            email = EmailChannel(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, sender=s.smtp_user)
-        return cls(chat=chat, email=email, email_to=s.alert_email_to)
+            # Gmail shows app passwords in groups of four; other servers' passwords may hold spaces.
+            password = s.smtp_password.replace(" ", "") if s.smtp_host == "smtp.gmail.com" else s.smtp_password
+            channels.email = EmailChannel(s.smtp_host, s.smtp_port, s.smtp_user, password, sender=s.smtp_user)
+        return channels
 
 
 @dataclass
@@ -60,14 +72,20 @@ class DeliveryReport:
     sent: list[str] = field(default_factory=list)
     retrying: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
-    channel_off: list[str] = field(default_factory=list)
+    waiting: list[str] = field(default_factory=list)  # channel off or broken
+    channel_errors: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def anything_happened(self) -> bool:
+        return bool(self.sent or self.retrying or self.failed or self.channel_errors)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "sent": len(self.sent),
             "retrying": len(self.retrying),
             "failed": len(self.failed),
-            "waiting_for_setup": len(self.channel_off),
+            "waiting_for_setup": len(self.waiting),
+            "channel_errors": self.channel_errors,
             "message_ids": {"sent": self.sent, "retrying": self.retrying, "failed": self.failed},
         }
 
@@ -78,9 +96,12 @@ def chat_text(msg: Doc) -> str:
     return f"*LineSight* · for {who}{f' ({role})' if role else ''}\n{msg.get('body', '')}"
 
 
-def email_subject(msg: Doc) -> str:
-    first = (msg.get("body") or "").strip().splitlines()[0] if (msg.get("body") or "").strip() else "Alert"
-    return f"LineSight: {first[:70]}{'…' if len(first) > 70 else ''}"
+def email_subject(msg: Doc, *, shared_inbox: bool = False) -> str:
+    body = (msg.get("body") or "").strip()
+    first = body.splitlines()[0] if body else "Alert"
+    # In a shared demo inbox, say who each copy is for.
+    who = f" for {msg.get('to_name') or msg.get('to_user_id')}" if shared_inbox and msg.get("to_user_id") else ""
+    return f"LineSight{who}: {first[:70]}{'…' if len(first) > 70 else ''}"
 
 
 def _email_address(store: Store, msg: Doc, channels: Channels) -> str | None:
@@ -90,63 +111,90 @@ def _email_address(store: Store, msg: Doc, channels: Channels) -> str | None:
     return (user or {}).get("email")
 
 
+def _at(raw: str | None) -> datetime:
+    try:
+        return datetime.fromisoformat(raw) if raw else datetime.min.replace(tzinfo=UTC)
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+
+
 def _pending(store: Store, now: datetime) -> list[Doc]:
-    queued = store.query("messages", where=[("status", "==", "queued")])
+    queued = [
+        m for m in store.query("messages", where=[("status", "==", "queued")]) if _at(m.get("retry_after")) <= now
+    ]
     stuck = [
         m
         for m in store.query("messages", where=[("status", "==", "sending")])
-        if datetime.fromisoformat(m.get("claimed_at") or "1970-01-01T00:00:00+00:00") < now - STALE_AFTER
+        if _at(m.get("claimed_at")) < now - STALE_AFTER
     ]
     return sorted(queued + stuck, key=lambda m: m.get("created_at", ""))
 
 
+def _send(store: Store, msg: Doc, channels: Channels) -> str | None:
+    """Send one message; returns the email address it went to (None for Chat)."""
+    if msg.get("channel") == "email":
+        to = _email_address(store, msg, channels)
+        if not to:
+            raise AlertError(f"{msg.get('to_name') or msg.get('to_user_id')} has no email address", retry=False)
+        channels.email.send(to, email_subject(msg, shared_inbox=bool(channels.email_to)), msg.get("body", ""))
+        return to
+    channels.chat.send(chat_text(msg))
+    return None
+
+
 def deliver_queued(store: Store, channels: Channels | None = None, *, limit: int = BATCH_SIZE) -> DeliveryReport:
-    """Send up to `limit` queued messages, oldest first. Never raises for one bad message."""
+    """Send up to `limit` queued messages, oldest first. One bad message never stops the rest."""
     channels = channels or Channels.from_settings()
-    report = DeliveryReport()
-    for msg in _pending(store, datetime.now(UTC)):
+    report = DeliveryReport(channel_errors=dict(channels.setup_errors))
+    now = datetime.now(UTC)
+    off = {name for name in ("chat", "email") if getattr(channels, name) is None}
+
+    for msg in _pending(store, now):
         if len(report.sent) + len(report.retrying) + len(report.failed) >= limit:
             break
-        channel = msg.get("channel") or "chat"
-        if (channel == "chat" and not channels.chat) or (channel == "email" and not channels.email):
-            report.channel_off.append(msg["id"])
+        channel = "email" if msg.get("channel") == "email" else "chat"
+        if channel in off:
+            report.waiting.append(msg["id"])
             continue
 
         attempts = int(msg.get("attempts") or 0) + 1
-        store.set("messages", msg["id"], {"status": "sending", "claimed_at": now_iso()}, merge=True)
-        to = None
+        claimed = store.update_if(
+            "messages",
+            msg["id"],
+            {"status": msg["status"], "claimed_at": msg.get("claimed_at")},
+            {"status": "sending", "claimed_at": now.isoformat(timespec="seconds")},
+        )
+        if not claimed:
+            continue  # another run took it
+
         try:
-            if channel == "email":
-                to = _email_address(store, msg, channels)
-                if not to:
-                    raise AlertError(f"{msg.get('to_name') or msg.get('to_user_id')} has no email address", retry=False)
-                channels.email.send(to, email_subject(msg), msg.get("body", ""))
-            else:
-                channels.chat.send(chat_text(msg))
+            to = _send(store, msg, channels)
         except AlertError as exc:
-            final = not exc.retry or attempts >= MAX_ATTEMPTS
-            store.set(
-                "messages",
-                msg["id"],
-                {"status": "failed" if final else "queued", "attempts": attempts, "error": str(exc)[:300]},
-                merge=True,
-            )
-            (report.failed if final else report.retrying).append(msg["id"])
-            log.warning("message %s %s: %s", msg["id"], "failed" if final else "will retry", exc)
-            if final:
-                audit.record(
-                    store,
-                    actor=ACTOR,
-                    action="message.failed",
-                    target=msg["id"],
-                    details={"channel": channel, "to_user_id": msg.get("to_user_id"), "error": str(exc)[:300]},
-                )
+            if exc.channel_broken:
+                # Every message on this channel would fail the same way: keep them for after the fix.
+                off.add(channel)
+                report.channel_errors[channel] = str(exc)
+                store.set("messages", msg["id"], {"status": "queued", "error": str(exc)[:300]}, merge=True)
+                report.waiting.append(msg["id"])
+                log.warning("%s alerts are off until fixed: %s", channel, exc)
+                continue
+            _failed_try(store, msg, attempts, str(exc), final=not exc.retry or attempts >= MAX_ATTEMPTS, report=report)
+            continue
+        except Exception as exc:  # a bug or a store error: try again later, never stop the batch
+            log.exception("sending message %s", msg["id"])
+            _failed_try(store, msg, attempts, f"Unexpected error: {exc}", final=attempts >= MAX_ATTEMPTS, report=report)
             continue
 
         store.set(
             "messages",
             msg["id"],
-            {"status": "sent", "attempts": attempts, "sent_at": now_iso(), "sent_to": to, "error": None},
+            {
+                "status": "sent",
+                "attempts": attempts,
+                "sent_at": now.isoformat(timespec="seconds"),
+                "sent_to": to,
+                "error": None,
+            },
             merge=True,
         )
         report.sent.append(msg["id"])
@@ -158,3 +206,25 @@ def deliver_queued(store: Store, channels: Channels | None = None, *, limit: int
             details={"channel": channel, "to_user_id": msg.get("to_user_id"), "workflow_id": msg.get("workflow_id")},
         )
     return report
+
+
+def _failed_try(store: Store, msg: Doc, attempts: int, error: str, *, final: bool, report: DeliveryReport) -> None:
+    changes: Doc = {"status": "failed" if final else "queued", "attempts": attempts, "error": error[:300]}
+    if not final:
+        wait = FIRST_RETRY_AFTER * 2 ** (attempts - 1)
+        changes["retry_after"] = (datetime.now(UTC) + wait).isoformat(timespec="seconds")
+    try:
+        store.set("messages", msg["id"], changes, merge=True)
+    except Exception:  # the store is down: the stale "sending" claim brings it back later
+        log.exception("could not record the failed try of message %s", msg["id"])
+        return
+    (report.failed if final else report.retrying).append(msg["id"])
+    log.warning("message %s %s: %s", msg["id"], "failed" if final else "will be retried", error)
+    if final:
+        audit.record(
+            store,
+            actor=ACTOR,
+            action="message.failed",
+            target=msg["id"],
+            details={"channel": msg.get("channel"), "to_user_id": msg.get("to_user_id"), "error": error[:300]},
+        )

@@ -5,7 +5,8 @@ Webhooks). Anyone holding the URL can post to the space, so it lives only in .en
 Gmail: SMTP with an app password (Google Account > Security > App passwords). Any other
 SMTP server works the same way.
 
-Both raise AlertError. `retry` says whether trying again later could help.
+Both raise AlertError. `retry`: trying this message again later could help.
+`channel_broken`: the setup is wrong (password, webhook), so every message would fail.
 """
 
 from __future__ import annotations
@@ -23,9 +24,10 @@ TIMEOUT_S = 15
 
 
 class AlertError(Exception):
-    def __init__(self, message: str, *, retry: bool) -> None:
+    def __init__(self, message: str, *, retry: bool, channel_broken: bool = False) -> None:
         super().__init__(message)
         self.retry = retry
+        self.channel_broken = channel_broken
 
 
 @dataclass(frozen=True)
@@ -48,10 +50,12 @@ class ChatChannel:
             with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
                 response.read()
         except urllib.error.HTTPError as exc:
-            # 429 and 5xx pass; anything else (bad or deleted webhook) will not.
+            # 429 and 5xx pass. 401/403/404: the webhook was deleted or the space is gone.
             # The URL holds the webhook's key, so it never goes into the error.
             raise AlertError(
-                f"Google Chat said {exc.code} {exc.reason}", retry=exc.code == 429 or exc.code >= 500
+                f"Google Chat said {exc.code} {exc.reason}",
+                retry=exc.code == 429 or exc.code >= 500,
+                channel_broken=exc.code in (401, 403, 404),
             ) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
@@ -68,7 +72,10 @@ class EmailChannel:
 
     def send(self, to: str, subject: str, body: str) -> None:
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = self.sender, to, subject
+        try:
+            msg["From"], msg["To"], msg["Subject"] = self.sender, to, subject
+        except ValueError:  # a line break in an address or subject (header injection)
+            raise AlertError(f"Not a valid email address or subject: {to!r}", retry=False) from None
         msg.set_content(body)
         try:
             context = ssl.create_default_context()
@@ -83,7 +90,9 @@ class EmailChannel:
                 server.send_message(msg)
         except smtplib.SMTPAuthenticationError:
             raise AlertError(
-                "The email server refused the login: check SMTP_USER and SMTP_PASSWORD", retry=False
+                "The email server refused the login: check SMTP_USER and SMTP_PASSWORD",
+                retry=False,
+                channel_broken=True,
             ) from None
         except smtplib.SMTPRecipientsRefused:
             raise AlertError(f"The email server refused the address {to}", retry=False) from None

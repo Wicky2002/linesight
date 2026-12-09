@@ -65,6 +65,13 @@ class Store(Protocol):
     def get(self, collection: str, doc_id: str) -> Doc | None: ...
     def set(self, collection: str, doc_id: str, data: Doc, merge: bool = False) -> Doc: ...
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc: ...
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
+        """Merge `data` only if every field in `expect` still has that value (missing = None).
+
+        Atomic: of two callers expecting the same values, one wins and the other gets None.
+        Use it to claim work (a message to send, a scheduled run) when several may try."""
+        ...
+
     def query(
         self,
         collection: str,
@@ -114,6 +121,15 @@ class MemoryStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
+        _check(collection)
+        with self._lock:
+            doc = self._data[collection].get(doc_id)
+            if doc is None or any(doc.get(k) != v for k, v in expect.items()):
+                return None
+            doc.update(copy.deepcopy(data))
+            return copy.deepcopy(doc)
 
     def query(
         self,
@@ -173,6 +189,23 @@ class FirestoreStore:
     def add(self, collection: str, data: Doc, prefix: str | None = None) -> Doc:
         doc = {"created_at": now_iso(), **data}
         return self.set(collection, new_id(prefix or collection.rstrip("s")), doc)
+
+    def update_if(self, collection: str, doc_id: str, expect: Doc, data: Doc) -> Doc | None:
+        from google.cloud import firestore
+
+        _check(collection)
+        ref = self._db.collection(collection).document(doc_id)
+
+        @firestore.transactional
+        def attempt(transaction) -> Doc | None:
+            snap = ref.get(transaction=transaction)
+            doc = snap.to_dict() if snap.exists else None
+            if doc is None or any(doc.get(k) != v for k, v in expect.items()):
+                return None
+            transaction.update(ref, data)
+            return {**doc, **data}
+
+        return attempt(self._db.transaction())
 
     def query(
         self,
