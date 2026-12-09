@@ -33,6 +33,7 @@ COLLECTIONS = (
     "time_studies",
     "line_plans",
     "inspections",
+    "measurements",
     "batches",
     "workflows",
     "workflow_runs",

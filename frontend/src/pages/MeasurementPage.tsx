@@ -14,7 +14,7 @@ const PASS_THRESHOLD = 0.9
 
 export function MeasurementPage() {
   const { user } = useAuth()
-  const canDecide = user?.role === 'manager' || user?.role === 'admin'
+  const canDecide = user?.role === 'manager' || user?.role === 'merchandiser' || user?.role === 'admin'
 
   const [photo, setPhoto] = useState<File | null>(null)
   const [styleId, setStyleId] = useState('ST-1042')

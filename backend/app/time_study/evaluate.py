@@ -9,7 +9,7 @@ Compares the cycles Gemini found in a clip with cycles timed by hand:
 - SMV difference: the SMV from Gemini's cycles against the SMV from the stopwatch cycles,
   same rating and allowance, in percent.
 
-The numbers go into docs/results.md through backend/scripts/eval_time_study.py.
+The numbers go into docs/results/time-study.md through backend/scripts/eval_time_study.py.
 """
 
 from __future__ import annotations

@@ -135,11 +135,25 @@ Written by `POST /quality/check`. The seed writes yesterday's.
 | id | string | `B-102` |
 | style_id, line_id, size, date | string | |
 | pieces_measured, pieces_passed | int | |
+| pieces_check_by_hand | int | garments the camera could not measure (count as not passed) |
+| sample_size | int | garments measured before the batch gets a status (style `batch_sample_size`, default 5) |
 | pass_rate | number | 0–1 |
-| failed_points | array | `{point, spec_cm, tolerance_cm, worst_cm}` |
-| status | string | `pass` · `fail` · `check_by_hand` |
-| ship_decision | string | `ship` · `hold` · `pending` |
+| failed_points | array | `{point, spec_cm, tolerance_cm, worst_cm}`: the worst garment per point |
+| status | string | `measuring` (sample not complete) · `pass` · `fail` (below the style's `batch_pass_threshold`) |
+| ship_decision | string | `ship` · `hold` · `pending`; `decided_by`, `decided_at`, `decision_note` once decided |
 | measured_at, created_at | string | |
+
+### measurements (#9)
+One garment photo on the mat. The photo itself is not stored.
+| field | type | notes |
+|---|---|---|
+| id | string | `ms_…` |
+| batch_id, style_id, line_id, size, date | string | |
+| result | string | `pass` · `fail` · `check_by_hand` |
+| measurements | array | `{point, value_cm, spec_cm, tolerance_cm, diff_cm, result, confidence, points}`; `points` = two `[y, x]` on 0–1000 of the corrected mat image |
+| markers_found, mat_quality, scale_px_per_cm | number | from the ArUco mat correction |
+| check_by_hand, reasons | bool, array | why it needs a person |
+| model, inspector_id, created_at | string | |
 
 ### workflows (#13)
 | field | type | notes |

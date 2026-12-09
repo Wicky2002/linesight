@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title desc">
+  <title id="title">LineSight architecture</title>
+  <desc id="desc">Phone and browser feed a React frontend, which calls a FastAPI backend. Gemini and ADK sit at the core of measurement, quality, time study, line planning and workflows. Results land in Firestore; alerts go out via Gmail, Chat and Scheduler.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7fb"/>
+      <stop offset="100%" stop-color="#e8eef6"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a73e8"/>
+      <stop offset="100%" stop-color="#0b57d0"/>
+    </linearGradient>
+    <filter id="shadow" x="-8%" y="-8%" width="116%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0b1f33" flood-opacity="0.12"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5f6b7a"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="620" fill="url(#bg)"/>
+  <text x="32" y="42" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0b1f33">LineSight</text>
+  <text x="32" y="66" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#5f6b7a">Gemini + ADK at the core · DevFest Sri Lanka 2026</text>
+
+  <!-- Inputs -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="100" width="180" height="70" rx="12" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="130" y="130" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#0b1f33">Phone / browser</text>
+    <text x="130" y="150" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">video · photos · requests</text>
+  </g>
+
+  <!-- Frontend -->
+  <g filter="url(#shadow)">
+    <rect x="280" y="100" width="220" height="70" rx="12" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="390" y="128" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#0b1f33">React + Vite frontend</text>
+    <text x="390" y="148" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">Firebase Auth · roles · dashboard</text>
+  </g>
+
+  <!-- Auth -->
+  <g filter="url(#shadow)">
+    <rect x="560" y="100" width="180" height="70" rx="12" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="650" y="130" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#0b1f33">Firebase Auth</text>
+    <text x="650" y="150" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">engineer · inspector · manager</text>
+  </g>
+
+  <line x1="220" y1="135" x2="280" y2="135" stroke="#5f6b7a" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="500" y1="135" x2="560" y2="135" stroke="#5f6b7a" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="390" y1="170" x2="390" y2="210" stroke="#5f6b7a" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="404" y="198" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">/api/*</text>
+
+  <!-- Backend shell -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="210" width="880" height="280" rx="16" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="60" y="238" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0b1f33">FastAPI backend</text>
+  </g>
+
+  <!-- Gemini + ADK core -->
+  <g filter="url(#shadow)">
+    <rect x="330" y="260" width="300" height="100" rx="14" fill="url(#core)"/>
+    <text x="480" y="300" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#ffffff">Gemini + ADK</text>
+    <text x="480" y="324" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#d2e3fc">video · vision · Live API · coordinator + role helpers</text>
+    <text x="480" y="342" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#d2e3fc">approval gate · run limits · audit</text>
+  </g>
+
+  <!-- Modules -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <rect x="60" y="390" width="150" height="72" rx="10" fill="#eef6ff" stroke="#a8c7fa"/>
+    <text x="135" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0b1f33">Time study</text>
+    <text x="135" y="438" text-anchor="middle" font-size="11" fill="#5f6b7a">video → cycles → SMV</text>
+
+    <rect x="230" y="390" width="150" height="72" rx="10" fill="#eef6ff" stroke="#a8c7fa"/>
+    <text x="305" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0b1f33">Line planning</text>
+    <text x="305" y="438" text-anchor="middle" font-size="11" fill="#5f6b7a">OR-Tools + explain</text>
+
+    <rect x="400" y="390" width="150" height="72" rx="10" fill="#eef6ff" stroke="#a8c7fa"/>
+    <text x="475" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0b1f33">Quality</text>
+    <text x="475" y="438" text-anchor="middle" font-size="11" fill="#5f6b7a">defects → cause step</text>
+
+    <rect x="570" y="390" width="150" height="72" rx="10" fill="#eef6ff" stroke="#a8c7fa"/>
+    <text x="645" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0b1f33">Measurement</text>
+    <text x="645" y="438" text-anchor="middle" font-size="11" fill="#5f6b7a">ArUco → cm → spec</text>
+
+    <rect x="740" y="390" width="160" height="72" rx="10" fill="#eef6ff" stroke="#a8c7fa"/>
+    <text x="820" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0b1f33">Workflows</text>
+    <text x="820" y="438" text-anchor="middle" font-size="11" fill="#5f6b7a">plain language → ADK</text>
+  </g>
+
+  <!-- Core to modules -->
+  <line x1="400" y1="360" x2="135" y2="390" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.55"/>
+  <line x1="440" y1="360" x2="305" y2="390" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.55"/>
+  <line x1="480" y1="360" x2="475" y2="390" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.55"/>
+  <line x1="520" y1="360" x2="645" y2="390" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.55"/>
+  <line x1="560" y1="360" x2="820" y2="390" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.55"/>
+
+  <!-- Outputs -->
+  <g filter="url(#shadow)">
+    <rect x="120" y="520" width="320" height="70" rx="12" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="280" y="550" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#0b1f33">Firestore</text>
+    <text x="280" y="570" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">styles · batches · workflows · audit log</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="520" y="520" width="320" height="70" rx="12" fill="#ffffff" stroke="#c5d0de"/>
+    <text x="680" y="550" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#0b1f33">Alerts &amp; triggers</text>
+    <text x="680" y="570" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5f6b7a">Gmail · Google Chat · Cloud Scheduler</text>
+  </g>
+
+  <line x1="280" y1="490" x2="280" y2="520" stroke="#5f6b7a" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="680" y1="490" x2="680" y2="520" stroke="#5f6b7a" stroke-width="1.5" marker-end="url(#arrow)"/>
+</svg>

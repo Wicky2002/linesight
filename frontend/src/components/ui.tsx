@@ -44,6 +44,7 @@ export function Verdict({ value }: { value: string }) {
   if (v === 'pass') return <Pill tone="pass">Pass</Pill>
   if (v === 'fail') return <Pill tone="fail">Fail</Pill>
   if (v.includes('check')) return <Pill tone="check">Check by hand</Pill>
+  if (v === 'measuring') return <Pill>Measuring</Pill>
   return <Pill>{value}</Pill>
 }
 

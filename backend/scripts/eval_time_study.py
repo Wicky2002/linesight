@@ -1,4 +1,4 @@
-"""Compare the Gemini time study with stopwatch times and write docs/results.md (issue #5).
+"""Compare the Gemini time study with stopwatch times and write docs/results/time-study.md (issue #5).
 
 Run from the repo root (needs GEMINI_API_KEY in .env):
     python backend/scripts/eval_time_study.py                       # samples/videos/stopwatch.csv
@@ -74,7 +74,7 @@ def main() -> int:
     parser.add_argument("--manual-minutes", type=float, help="how long timing the clips by hand took")
     parser.add_argument("--from-saved", action="store_true", help="only use saved results, never call Gemini")
     parser.add_argument("--retime", action="store_true", help="time every clip again, even if saved")
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "results.md")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "results" / "time-study.md")
     args = parser.parse_args()
 
     try:
