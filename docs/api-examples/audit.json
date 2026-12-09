@@ -1,0 +1,182 @@
+[
+  {
+    "created_at": "2026-12-08T13:30:46+00:00",
+    "actor": "ai:workflow_builder",
+    "action": "workflow.rejected",
+    "target": "workflows",
+    "details": {
+      "request": "Rank the slowest workers and punish them",
+      "reason": "LineSight can't do part of this request.",
+      "unsupported": [
+        "Ranking individual workers"
+      ]
+    },
+    "model": "gemini-3.5-flash-lite",
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_42b09ef6ec8a"
+  },
+  {
+    "created_at": "2026-12-08T13:30:44+00:00",
+    "actor": "agent:workflow_runner",
+    "action": "tool.request_approval",
+    "target": "run_e6db3ad4652c",
+    "details": {
+      "workflow_id": "wf_29697e0bf9fc",
+      "args": {
+        "kind": "hold_batch",
+        "target": "B-102",
+        "summary": "Hold batch B-102: batch B-102: batch result fail."
+      },
+      "result": {
+        "status": "pending",
+        "approval_id": "ap_67455aaecd6551a5"
+      }
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_e0f9bbb035f4"
+  },
+  {
+    "created_at": "2026-12-08T13:30:44+00:00",
+    "actor": "agent:workflow_runner",
+    "action": "tool.request_approval",
+    "target": "run_e6db3ad4652c",
+    "details": {
+      "workflow_id": "wf_29697e0bf9fc",
+      "args": {
+        "kind": "send_email",
+        "target": "B-102",
+        "summary": "Email the merchandiser about B-102: Batch failed final measurement."
+      },
+      "result": {
+        "status": "pending",
+        "approval_id": "ap_2e791b4a7c154191"
+      }
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_9d9ee6f4cfed"
+  },
+  {
+    "created_at": "2026-12-08T13:30:44+00:00",
+    "actor": "agent:workflow_runner",
+    "action": "workflow.run",
+    "target": "run_e6db3ad4652c",
+    "details": {
+      "workflow_id": "wf_29697e0bf9fc",
+      "status": "waiting_approval",
+      "fired": 1,
+      "engine": "direct"
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_dcbe8214ed6b"
+  },
+  {
+    "created_at": "2026-12-08T13:30:42+00:00",
+    "actor": "ai:workflow_builder",
+    "action": "workflow.drafted",
+    "target": "wf_29697e0bf9fc",
+    "details": {
+      "request": "If a batch fails final check, hold it and email the buyer"
+    },
+    "model": "gemini-3.5-flash-lite",
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_968a17d60462"
+  },
+  {
+    "created_at": "2026-12-08T13:30:40+00:00",
+    "actor": "agent:workflow_runner",
+    "action": "tool.send_alert",
+    "target": "run_361ce1ccfc92",
+    "details": {
+      "workflow_id": "wf_0ebd1bd19c16",
+      "args": {
+        "to_role": "supervisor",
+        "line_id": "L1",
+        "channel": "chat",
+        "message": "Line 1: defect rate 9.1% (> 3%) after 11 inspections. (workflow: Defect rate alert)"
+      },
+      "result": {
+        "status": "queued",
+        "to": [
+          "Kasun Silva"
+        ]
+      }
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_a4d9cac7a46d"
+  },
+  {
+    "created_at": "2026-12-08T13:30:40+00:00",
+    "actor": "agent:workflow_runner",
+    "action": "workflow.run",
+    "target": "run_361ce1ccfc92",
+    "details": {
+      "workflow_id": "wf_0ebd1bd19c16",
+      "status": "done",
+      "fired": 1,
+      "engine": "direct"
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_32d3a29b01c1"
+  },
+  {
+    "created_at": "2026-12-08T13:30:38+00:00",
+    "actor": "user:u-manager",
+    "action": "workflow.active",
+    "target": "wf_0ebd1bd19c16",
+    "details": {},
+    "model": null,
+    "confidence": null,
+    "by": null,
+    "date": "2026-12-08",
+    "id": "audit_98c9f2ec09cc"
+  },
+  {
+    "created_at": "2026-12-08T13:30:36+00:00",
+    "actor": "agent:dry_run",
+    "action": "workflow.tested",
+    "target": "wf_0ebd1bd19c16",
+    "details": {
+      "run_id": "run_990a9fff53ec",
+      "date": "2026-12-07",
+      "fired": 1
+    },
+    "model": null,
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_2b28fb43785e"
+  },
+  {
+    "created_at": "2026-12-08T13:30:34+00:00",
+    "actor": "ai:workflow_builder",
+    "action": "workflow.drafted",
+    "target": "wf_0ebd1bd19c16",
+    "details": {
+      "request": "If defects go above 3%, alert the supervisor"
+    },
+    "model": "gemini-3.5-flash-lite",
+    "confidence": null,
+    "by": "u-manager",
+    "date": "2026-12-08",
+    "id": "audit_1f1b4f0ca7ea"
+  }
+]

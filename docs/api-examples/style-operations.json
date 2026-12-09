@@ -1,0 +1,66 @@
+[
+  {
+    "id": "op-01",
+    "style_id": "ST-1042",
+    "sequence": 1,
+    "name": "Shoulder join",
+    "machine": "overlock",
+    "smv": 0.45
+  },
+  {
+    "id": "op-02",
+    "style_id": "ST-1042",
+    "sequence": 2,
+    "name": "Collar attach",
+    "machine": "single needle",
+    "smv": 0.85
+  },
+  {
+    "id": "op-03",
+    "style_id": "ST-1042",
+    "sequence": 3,
+    "name": "Placket set",
+    "machine": "single needle",
+    "smv": 1.1
+  },
+  {
+    "id": "op-04",
+    "style_id": "ST-1042",
+    "sequence": 4,
+    "name": "Sleeve attach",
+    "machine": "overlock",
+    "smv": 0.95
+  },
+  {
+    "id": "op-05",
+    "style_id": "ST-1042",
+    "sequence": 5,
+    "name": "Side seam",
+    "machine": "overlock",
+    "smv": 0.7
+  },
+  {
+    "id": "op-06",
+    "style_id": "ST-1042",
+    "sequence": 6,
+    "name": "Sleeve hem",
+    "machine": "flatlock",
+    "smv": 0.5
+  },
+  {
+    "id": "op-07",
+    "style_id": "ST-1042",
+    "sequence": 7,
+    "name": "Bottom hem",
+    "machine": "flatlock",
+    "smv": 0.55
+  },
+  {
+    "id": "op-08",
+    "style_id": "ST-1042",
+    "sequence": 8,
+    "name": "Label attach",
+    "machine": "single needle",
+    "smv": 0.3
+  }
+]

@@ -1,0 +1,130 @@
+{
+  "id": "lp_demo_001",
+  "style_id": "ST-1042",
+  "line_id": "L1",
+  "workers": 6,
+  "total_smv": 5.4,
+  "target_per_hour": 60,
+  "before": {
+    "assignments": [
+      {
+        "station": 1,
+        "operation_ids": [
+          "op-01"
+        ],
+        "workers": 1,
+        "load_min": 0.45
+      },
+      {
+        "station": 2,
+        "operation_ids": [
+          "op-02"
+        ],
+        "workers": 1,
+        "load_min": 0.85
+      },
+      {
+        "station": 3,
+        "operation_ids": [
+          "op-03"
+        ],
+        "workers": 1,
+        "load_min": 1.1
+      },
+      {
+        "station": 4,
+        "operation_ids": [
+          "op-04",
+          "op-05"
+        ],
+        "workers": 1,
+        "load_min": 1.65
+      },
+      {
+        "station": 5,
+        "operation_ids": [
+          "op-06",
+          "op-07"
+        ],
+        "workers": 1,
+        "load_min": 1.05
+      },
+      {
+        "station": 6,
+        "operation_ids": [
+          "op-08"
+        ],
+        "workers": 1,
+        "load_min": 0.3
+      }
+    ],
+    "bottleneck_station": 4,
+    "bottleneck_operation_id": "op-04",
+    "cycle_time_min": 1.65,
+    "efficiency": 0.545,
+    "pieces_per_hour": 36.4
+  },
+  "after": {
+    "assignments": [
+      {
+        "station": 1,
+        "operation_ids": [
+          "op-01",
+          "op-08"
+        ],
+        "workers": 1,
+        "load_min": 0.75
+      },
+      {
+        "station": 2,
+        "operation_ids": [
+          "op-02"
+        ],
+        "workers": 1,
+        "load_min": 0.85
+      },
+      {
+        "station": 3,
+        "operation_ids": [
+          "op-03"
+        ],
+        "workers": 1,
+        "load_min": 1.1
+      },
+      {
+        "station": 4,
+        "operation_ids": [
+          "op-04"
+        ],
+        "workers": 1,
+        "load_min": 0.95
+      },
+      {
+        "station": 5,
+        "operation_ids": [
+          "op-05"
+        ],
+        "workers": 1,
+        "load_min": 0.7
+      },
+      {
+        "station": 6,
+        "operation_ids": [
+          "op-06",
+          "op-07"
+        ],
+        "workers": 1,
+        "load_min": 1.05
+      }
+    ],
+    "bottleneck_station": 3,
+    "bottleneck_operation_id": "op-03",
+    "cycle_time_min": 1.1,
+    "efficiency": 0.818,
+    "pieces_per_hour": 54.5
+  },
+  "explanation": "Station 4 did both sleeve attach and side seam, so the line could only finish a polo every 1.65 minutes. The new plan gives side seam its own operator and pairs the short label attach with shoulder join. Placket set (1.10 min) is now the slowest job, so output goes from about 36 to 55 polos an hour with the same six people.",
+  "status": "draft",
+  "solver": "OR-Tools CP-SAT",
+  "model": "gemini-flash-latest"
+}
