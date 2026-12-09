@@ -1,0 +1,49 @@
+{
+  "id": "in_demo_001",
+  "style_id": "ST-1042",
+  "line_id": "L1",
+  "date": "2026-12-08",
+  "inspector_id": "u-qi",
+  "source": "ai",
+  "result": "fail",
+  "defects": [
+    {
+      "type": "skipped_stitches",
+      "description": "About 2 cm of the placket's edge stitch is missing near the second button.",
+      "box_2d": [
+        300,
+        440,
+        430,
+        540
+      ],
+      "severity": "major",
+      "likely_operation_id": "op-03",
+      "confidence": 0.84
+    },
+    {
+      "type": "loose_threads",
+      "description": "Untrimmed thread end at the left hem.",
+      "box_2d": [
+        880,
+        120,
+        950,
+        210
+      ],
+      "severity": "minor",
+      "likely_operation_id": "op-07",
+      "confidence": 0.71
+    }
+  ],
+  "likely_operation_id": "op-03",
+  "confidence": 0.81,
+  "check_by_hand": false,
+  "reasons": [],
+  "notes": "Skipped stitches on the placket; the placket set operation (op-03) is the likely cause. Check the needle and thread tension on that machine.",
+  "image_quality": {
+    "readable": true,
+    "sharpness": 182.4,
+    "brightness": 141.2,
+    "ok": true
+  },
+  "created_at": "2026-12-08T05:12:00+00:00"
+}
