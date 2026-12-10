@@ -7,14 +7,51 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 
 ## Demo
 
-- **Live app:** https://project-devfest-3b14c.web.app (sign-in required; the API runs on Cloud Run)
-- **Demo video:** _link added after upload_. Every number in it comes from [docs/results.md](docs/results.md).
+- **Live app:** https://project-devfest-3b14c.web.app (judge logins under [Try it](#try-it-for-judges))
+- **Demo video:** https://youtu.be/4DdSgruam2w (3 min). Every number in it comes from [docs/results.md](docs/results.md).
+
+### Try it (for judges)
+
+#### On the hosted app (no setup)
+
+https://project-devfest-3b14c.web.app (Cloud Run + Firebase, kept running until 3 Jan 2027). Sign in with a judge account:
+
+| Role | Email | Password |
+|---|---|---|
+| Industrial engineer | `judge-engineer@linesight.test` | `0-u7pj8nH2wy1HVz` |
+| Quality inspector | `judge-inspector@linesight.test` | `rMFtBYH3o_pNaiR9` |
+| Manager | `judge-manager@linesight.test` | `FXThINEBWDgYRpiN` |
+
+Please don't change these passwords. Then follow the 5-minute path in the table below. If the hosted app is busy or you'd rather run it yourself, use the local run: same app, no accounts needed.
+
+#### Run it locally (5 minutes)
+
+Needs Python 3.12, Node 22+ and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). No Firebase project needed: the backend uses built-in seed data and the login page shows a one-click role picker.
+
+```bash
+git clone https://github.com/Wicky2002/linesight.git && cd linesight && git lfs pull
+cp .env.example .env                    # then set: GEMINI_API_KEY=...  AUTH_MODE=dev  DB_BACKEND=memory
+cp frontend/.env.example frontend/.env  # then set: VITE_DEMO_LOGIN=true
+make setup && make dev                  # Windows: .\scripts\dev.ps1 setup ; .\scripts\dev.ps1
+```
+
+Open http://localhost:5173 and pick a role on the login page.
+
+#### What to try (about 5 minutes, hosted or local)
+
+| Role to pick | What to try |
+|---|---|
+| Industrial engineer | **Time study**: upload [`samples/videos/synthetic-side-seam.mp4`](samples/videos) (or your own 1–2 minute phone video of a repeated task) → cycles, SMV, flagged cycles → **Line planning** → before/after plan |
+| Quality inspector | **Inline quality**: [`samples/photos/quality/defect-broken-stitch.jpg`](samples/photos/quality) as the piece, `golden.jpg` as the golden sample → boxed defect and likely step. **Final measurement**: a photo of a garment on the printed [marker mat](samples/mat/mat.pdf) → cm ± per point, AQL decision |
+| Manager | **Workflows**: type *"If Line 1 defects go above 2% over the last hour, alert the supervisor and open a maintenance ticket"* → Draft → Test on yesterday's data → Turn on. Then **Approvals**, **Audit log** and the **Dashboard** |
+
+Full setup and deploy notes are under [How to run](#how-to-run).
 
 ## Architecture
 
 Gemini and ADK sit at the core of every module:
 
-![LineSight architecture](docs/architecture.svg)
+![LineSight architecture](docs/architecture.png)
 
 Full notes: [docs/architecture.md](docs/architecture.md).
 
