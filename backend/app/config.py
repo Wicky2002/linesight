@@ -52,6 +52,9 @@ class Settings:
     min_confidence: float = field(default_factory=lambda: _float("MIN_CONFIDENCE", 0.6, 0, 1))
     # Variance-of-Laplacian below this means the photo is too blurry to judge.
     blur_threshold: float = field(default_factory=lambda: float(os.getenv("BLUR_THRESHOLD", "40")))
+    # Side of the printed mat markers in cm. 12 when printed at 100%; set e.g. 11.4 if the printer shrank
+    # the sheets to 95% (the 20 cm line then measures 19 cm).
+    mat_marker_cm: float = field(default_factory=lambda: _float("MAT_MARKER_CM", 12.0, 5.0, 20.0))
     # "firebase": every protected request needs a Firebase ID token (Authorization: Bearer ...).
     # "dev": ALSO accepts an X-Dev-User: <users doc id> header. Local testing only, never deploy it.
     auth_mode: str = field(default_factory=lambda: os.getenv("AUTH_MODE", "firebase").lower())

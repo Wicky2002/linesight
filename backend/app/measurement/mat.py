@@ -19,6 +19,8 @@ from typing import Literal
 import cv2
 import numpy as np
 
+from app.config import settings
+
 Status = Literal["ok", "check_by_hand"]
 
 ARUCO_DICT_NAME = "DICT_4X4_50"
@@ -103,13 +105,13 @@ def _a3_landscape_layout() -> MatLayout:
     )
 
 
-def _corner_sheets_layout(width_cm: float = 100.0, height_cm: float = 90.0) -> MatLayout:
+def _corner_sheets_layout(width_cm: float = 100.0, height_cm: float = 90.0, marker: float = 12.0) -> MatLayout:
     """Four A4 portrait sheets at the corners of a width × height rectangle, one 12 cm marker each.
 
     Each marker sits 1 cm in from its sheet's outer corner. The 20 cm reference line is
-    printed on the top-left sheet, under its marker.
+    printed on the top-left sheet, under its marker. The outer edges of the black squares are
+    width - 2 by height - 2 cm apart, whatever size the markers printed at.
     """
-    marker = 12.0
     inset = 1.0
     origins = {
         0: (inset, inset),  # top-left sheet
@@ -131,7 +133,7 @@ def _corner_sheets_layout(width_cm: float = 100.0, height_cm: float = 90.0) -> M
 
 # The single A3 sheet from the first version: too small for a whole garment, kept for small parts.
 A3_LAYOUT = _a3_landscape_layout()
-DEFAULT_LAYOUT = _corner_sheets_layout()
+DEFAULT_LAYOUT = _corner_sheets_layout(marker=settings.mat_marker_cm)
 
 
 def sheet_regions_cm(layout: MatLayout = DEFAULT_LAYOUT) -> dict[int, tuple[float, float, float, float]]:
