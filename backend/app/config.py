@@ -32,7 +32,7 @@ def _float(name: str, default: float, low: float, high: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     gemini_api_key: str | None = field(default_factory=lambda: os.getenv("GEMINI_API_KEY"))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
     # Model for the photo quality check; empty = GEMINI_MODEL. Fine stitch faults need a stronger vision model.
     quality_model: str = field(default_factory=lambda: os.getenv("QUALITY_MODEL", ""))
     # Talk to Gemini over IPv4 only (fixes multi-minute hangs on networks with broken IPv6).
