@@ -45,16 +45,16 @@ Accuracy numbers (time study, measurement, quality) go in [docs/results.md](docs
 ## Repo layout
 
 ```
-backend/    Python 3.11 · FastAPI · google-genai · google-adk · OR-Tools · OpenCV
+backend/    Python 3.12 · FastAPI · google-genai · google-adk · OR-Tools · OpenCV
 frontend/   React + Vite + TypeScript · Firebase Auth + Firestore
 docs/       architecture, results, demo script, submission, screenshots, Antigravity
 samples/    test videos, photos, size charts, printable measuring mat (Git LFS)
-scripts/    dev helpers (dev.ps1 for Windows, dev.sh for macOS/Linux)
+scripts/    dev helpers (dev.ps1 for Windows, Makefile for macOS/Linux)
 ```
 
 ## How to run
 
-You need **Python 3.11+**, **Node 22+**, and **Git LFS** (`git lfs install`, once).
+You need **Python 3.12** (same as CI and the Dockerfile), **Node 22+**, and **Git LFS** (`git lfs install`, once).
 
 ```bash
 git clone https://github.com/Wicky2002/linesight.git
