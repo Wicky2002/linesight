@@ -11,4 +11,5 @@ pages. A page that says "Not measured yet" has no number to quote.
 | Anomaly model, synthetic pieces | [results/anomaly.md](results/anomaly.md) | `backend/scripts/train_anomaly.py --synthetic` (real photos: pass a folder) |
 | Anomaly model, real fabric (AITEX, MVTec carpet) | [results/anomaly-real-fabric.md](results/anomaly-real-fabric.md) | `backend/scripts/prep_fabric_datasets.py`, `train_anomaly.py`, `eval_anomaly_thresholds.py` |
 | Gemini quality check, real fabric (AITEX, MVTec carpet) | [results/quality-real-fabric.md](results/quality-real-fabric.md) | `backend/scripts/eval_quality_fabric.py` |
+| Quality checks, real sewing stitches (StitchingNet) | [results/quality-stitches.md](results/quality-stitches.md) | `backend/scripts/prep_stitchingnet.py`, `eval_quality_fabric.py`, `eval_anomaly_thresholds.py` |
 | Line planning before/after (#3) | from the line planning screen on the real seed style | by hand |
