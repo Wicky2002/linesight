@@ -54,6 +54,18 @@ You need `gcloud`, Node 20+ and a Firebase project on the Blaze plan (Cloud Run 
    python backend/scripts/set_role.py manager@yourteam.dev manager   # one per person
    ```
 
+### Creating sign-in accounts
+
+To create Auth users for every role (including supervisor, merchandiser, maintenance) on the hosted app:
+
+```bash
+python backend/scripts/create_accounts.py --dry-run --demo   # preview only
+python backend/scripts/create_accounts.py --demo             # <role>@linesight.test for each role
+python backend/scripts/create_accounts.py someone@yourteam.dev supervisor --line L1
+```
+
+New accounts get a random password printed once in the terminal — save it immediately; it is never written to a file or the repo. Existing accounts keep their password and only get the role claim / `users/{uid}` profile updated. `set_role.py` still works when you already have an account and only need the role.
+
 ## Deploy
 
 ```bash
