@@ -211,7 +211,13 @@ def points_of_measure(
     except Exception as exc:  # network / API failures → hand check
         return PointsResult("check_by_hand", [], None, f"Gemini points of measure failed: {exc}")
 
-    model = None if gemini_caller else settings.gemini_model
+    if gemini_caller:
+        model = None
+    else:
+        from app import gemini as gemini_mod
+
+        model = gemini_mod.last_model_used or settings.gemini_model
+
     if raw.get("garment_found") is False:
         return PointsResult("check_by_hand", [], None, "No flat garment found on the mat", model, list(names))
 
