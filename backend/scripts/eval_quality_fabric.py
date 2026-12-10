@@ -29,8 +29,14 @@ SETS = ("aitex-fabric-02", "aitex-fabric-03", "mvtec-carpet")
 TILE = 256
 
 
+def photos_in(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg"))
+
+
 def mask_for(unpacked: Path, set_name: str, photo: Path) -> np.ndarray | None:
-    """The defect mask cropped the same way as the photo, or None."""
+    """The defect mask cropped the same way as the photo, or None (sets without masks)."""
+    if set_name.startswith("stitch"):
+        return None
     if set_name.startswith("aitex"):
         stem, tile = photo.stem.rsplit("_t", 1)
         m = cv2.imread(str(unpacked / "aitex" / "Mask_images" / f"{stem}_mask.png"), cv2.IMREAD_GRAYSCALE)
@@ -53,10 +59,10 @@ def box_hits(box: list[int], mask: np.ndarray) -> bool:
 
 
 def pick(set_dir: Path, n_bad: int, n_good: int, rng: random.Random) -> tuple[Path, list[tuple[str, Path]]]:
-    good = sorted((set_dir / "good").glob("*.png"))
+    good = photos_in(set_dir / "good")
     rng.shuffle(good)
     golden, good_checked = good[0], good[1 : 1 + n_good]
-    by_type = {d.name: sorted(d.glob("*.png")) for d in sorted((set_dir / "bad").iterdir()) if d.is_dir()}
+    by_type = {d.name: photos_in(d) for d in sorted((set_dir / "bad").iterdir()) if d.is_dir()}
     for photos in by_type.values():
         rng.shuffle(photos)
     bad: list[Path] = []
@@ -74,6 +80,7 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--per-set-bad", type=int, default=10)
     ap.add_argument("--per-set-good", type=int, default=5)
+    ap.add_argument("--sets", nargs="+", default=list(SETS))
     args = ap.parse_args()
     rng = random.Random(7)
     done = set()
@@ -81,9 +88,10 @@ def main() -> None:
         done = {json.loads(line)["photo"] for line in args.out.read_text(encoding="utf-8").splitlines() if line}
     errors_in_a_row = 0
     with args.out.open("a", encoding="utf-8") as out:
-        for set_name in SETS:
+        for set_name in args.sets:
             golden, photos = pick(args.prepared / set_name, args.per_set_bad, args.per_set_good, rng)
             golden_bytes = golden.read_bytes()
+            golden_mime = "image/png" if golden.suffix == ".png" else "image/jpeg"
             for truth, photo in photos:
                 key = f"{set_name}/{photo.relative_to(args.prepared / set_name).as_posix()}"
                 if key in done:
@@ -93,7 +101,8 @@ def main() -> None:
                     row["defect_type"] = photo.parent.name
                 t = time.monotonic()
                 try:
-                    r = check_piece(photo.read_bytes(), "image/png", golden_bytes, "image/png", [])
+                    mime = "image/png" if photo.suffix == ".png" else "image/jpeg"
+                    r = check_piece(photo.read_bytes(), mime, golden_bytes, golden_mime, [])
                     errors_in_a_row = 0
                 except Exception as e:  # noqa: BLE001 - record and go on
                     errors_in_a_row += 1
