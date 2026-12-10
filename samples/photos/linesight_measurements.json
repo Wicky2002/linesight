@@ -1,0 +1,122 @@
+{
+  "style_id": "home-test",
+  "size": "mixed",
+  "source": "LineSight measure_garment on phone photos, 10 Dec 2026",
+  "garments": [
+    {
+      "garment_id": "shirt-01",
+      "time_s": 24.6,
+      "status": "ok",
+      "message": "All points found",
+      "markers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "measurements": {
+        "chest_width": 54.0,
+        "body_length": 71.9,
+        "sleeve_length": 26.1
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "shirt-02",
+      "time_s": 36.5,
+      "status": "ok",
+      "message": "All points found",
+      "markers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "measurements": {
+        "chest_width": 49.2,
+        "body_length": 74.3,
+        "sleeve_length": 30.0
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "shirt-03",
+      "time_s": 22.4,
+      "status": "ok",
+      "message": "All points found",
+      "markers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "measurements": {
+        "chest_width": 56.6,
+        "body_length": 77.4,
+        "sleeve_length": 36.8
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    },
+    {
+      "garment_id": "shirt-04",
+      "time_s": 19.9,
+      "status": "check_by_hand",
+      "message": "Not sure about: sleeve length",
+      "markers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "measurements": {
+        "chest_width": 54.7,
+        "body_length": 69.7,
+        "sleeve_length": 23.1
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "check_by_hand"
+      }
+    },
+    {
+      "garment_id": "shirt-05",
+      "time_s": 20.3,
+      "status": "ok",
+      "message": "All points found",
+      "markers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "measurements": {
+        "chest_width": 56.7,
+        "body_length": 66.5,
+        "sleeve_length": 20.8
+      },
+      "source_status": {
+        "chest_width": "ok",
+        "body_length": "ok",
+        "sleeve_length": "ok"
+      }
+    }
+  ]
+}
