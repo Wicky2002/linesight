@@ -8,7 +8,7 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 ## Demo
 
 - **Live app:** https://project-devfest-3b14c.web.app (judge logins under [Try it](#try-it-for-judges))
-- **Demo video:** _link added after upload_. Every number in it comes from [docs/results.md](docs/results.md).
+- **Demo video:** https://youtu.be/4DdSgruam2w (3 min). Every number in it comes from [docs/results.md](docs/results.md).
 
 ### Try it (for judges)
 
@@ -18,11 +18,11 @@ https://project-devfest-3b14c.web.app (Cloud Run + Firebase, kept running until 
 
 | Role | Email | Password |
 |---|---|---|
-| Industrial engineer | `judge-engineer@linesight.test` | `ENGINEER_PASSWORD` |
-| Quality inspector | `judge-inspector@linesight.test` | `INSPECTOR_PASSWORD` |
-| Manager | `judge-manager@linesight.test` | `MANAGER_PASSWORD` |
+| Industrial engineer | `judge-engineer@linesight.test` | `0-u7pj8nH2wy1HVz` |
+| Quality inspector | `judge-inspector@linesight.test` | `rMFtBYH3o_pNaiR9` |
+| Manager | `judge-manager@linesight.test` | `FXThINEBWDgYRpiN` |
 
-Please don't change these passwords. Then follow the 5-minute path in the table below.
+Please don't change these passwords. Then follow the 5-minute path in the table below. If the hosted app is busy or you'd rather run it yourself, use the local run: same app, no accounts needed.
 
 #### Run it locally (5 minutes)
 
