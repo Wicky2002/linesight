@@ -10,6 +10,29 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 - **Live app:** https://project-devfest-3b14c.web.app (sign-in required; the API runs on Cloud Run)
 - **Demo video:** _link added after upload_. Every number in it comes from [docs/results.md](docs/results.md).
 
+### Try it (for judges)
+
+**Live app:** https://project-devfest-3b14c.web.app (kept running until 3 Jan 2027). Sign in with a role account:
+
+| Role | Email | What to try (about 5 minutes) |
+|---|---|---|
+| Industrial engineer | `engineer@linesight.test` | **Time study**: upload [`samples/videos/synthetic-side-seam.mp4`](samples/videos) (or your own 1–2 minute phone video of a repeated task) → cycles, SMV, flagged cycles → **Line planning** → before/after plan |
+| Quality inspector | `inspector@linesight.test` | **Inline quality**: [`samples/photos/quality/defect-broken-stitch.jpg`](samples/photos/quality) as the piece, `golden.jpg` as the golden sample → boxed defect and likely step. **Final measurement**: a photo of a garment on the printed [marker mat](samples/mat/mat.pdf) → cm ± per point, AQL decision |
+| Manager | `manager@linesight.test` | **Workflows**: type *"If Line 1 defects go above 2% over the last hour, alert the supervisor and open a maintenance ticket"* → Draft → Test on yesterday's data → Turn on. Then **Approvals**, **Audit log** and the **Dashboard** |
+
+### Run it locally without accounts (5 minutes)
+
+Needs Python 3.12, Node 22+ and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). No Firebase project needed: the backend uses built-in seed data and the login page shows a one-click role picker.
+
+```bash
+git clone https://github.com/Wicky2002/linesight.git && cd linesight && git lfs pull
+cp .env.example .env                    # then set: GEMINI_API_KEY=...  AUTH_MODE=dev  DB_BACKEND=memory
+cp frontend/.env.example frontend/.env  # then set: VITE_DEMO_LOGIN=true
+make setup && make dev                  # Windows: .\scripts\dev.ps1 setup ; .\scripts\dev.ps1
+```
+
+Open http://localhost:5173, pick **Industrial engineer**, **Quality inspector** or **Manager**, and follow the table above. Full setup and deploy notes are under [How to run](#how-to-run).
+
 ## Architecture
 
 Gemini and ADK sit at the core of every module:
