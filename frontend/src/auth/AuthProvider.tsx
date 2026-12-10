@@ -52,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       demoMode,
+      firebaseConfigured: !!auth,
       signIn: async (email, password) => {
         if (!auth) throw new Error('Firebase is not configured')
         await signInWithEmailAndPassword(auth, email, password)

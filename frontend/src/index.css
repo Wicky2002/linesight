@@ -337,6 +337,8 @@ tr.row-excluded td:last-child { text-decoration: none; }
 .login-card p { margin: 0; }
 .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .role-grid .btn { font-size: 0.82rem; }
+.role-btn { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; line-height: 1.25; }
+.role-btn .role-name { font-size: 0.72rem; font-weight: 400; color: var(--muted); }
 
 /* Voice review (#24) */
 .voice-review { margin-top: 0.75rem; }

@@ -54,6 +54,18 @@ You need `gcloud`, Node 20+ and a Firebase project on the Blaze plan (Cloud Run 
    python backend/scripts/set_role.py manager@yourteam.dev manager   # one per person
    ```
 
+### Creating sign-in accounts
+
+To create Auth users for every role (including supervisor, merchandiser, maintenance) on the hosted app:
+
+```bash
+python backend/scripts/create_accounts.py --dry-run --demo   # preview only
+python backend/scripts/create_accounts.py --demo             # <role>@linesight.test for each role
+python backend/scripts/create_accounts.py someone@yourteam.dev supervisor --line L1
+```
+
+New accounts get a random password printed once in the terminal — save it immediately; it is never written to a file or the repo. Existing accounts keep their password and only get the role claim / `users/{uid}` profile updated. `set_role.py` still works when you already have an account and only need the role.
+
 ## Deploy
 
 ```bash
@@ -79,9 +91,8 @@ python backend/scripts/smoke_api.py                    # signed-in calls, see th
 
 ## Limits to know
 
-- Firebase Hosting gives a rewritten request **60 seconds**. A long time-study video can take longer.
-  If it does, set `VITE_API_BASE=https://linesight-api-....run.app` in `frontend/.env.production` so the app
-  calls Cloud Run directly (up to the 300 s set above). `CORS_ORIGINS` already allows the Hosting domains.
+- Firebase Hosting gives a rewritten request **60 seconds**. Gemini calls (time study, quality) often take
+  longer, so set `VITE_API_BASE` to the Cloud Run URL: see [Long Gemini calls](#long-gemini-calls-call-cloud-run-directly).
 - **Uploads: 32 MB per request.** Hosting and Cloud Run both cap a request at 32 MB. Photos fit (10 MB / 15 MB).
   Time-study videos over 30 MB (up to 500 MB) go **straight from the browser to Cloud Storage** with a 15-minute
   signed URL (`POST /time-study/upload-url`), and the API reads them from there (`app/uploads.py`). `deploy.sh setup`
@@ -91,3 +102,54 @@ python backend/scripts/smoke_api.py                    # signed-in calls, see th
   a clear message.
 - `AUTH_MODE=dev` must never be deployed. The script sets `firebase`.
 - `SCHEDULER_INTERVAL_S` stays `0` on Cloud Run: several instances would each run the timer.
+
+## What we learned on the first real deploy (10 Dec)
+
+### Billing: only an Owner can link it
+Cloud Run needs a billing account linked to the project. Only a project **Owner** or someone with the
+**Project Billing Manager** role can link one; an Editor gets a permission error. If you are an Editor,
+ask the Owner to link billing (Firebase console > Usage and billing, or Cloud console > Billing), then deploy.
+
+### Windows: run deploy.sh in Git Bash
+`scripts/deploy.sh` is a Bash script: run it in **Git Bash**, not PowerShell. The gcloud installer puts
+gcloud in `%LOCALAPPDATA%\Google\Cloud SDK`, which Git Bash does not find on its own. Once per Git Bash
+window (or in `~/.bashrc`):
+```bash
+SDK="$LOCALAPPDATA/Google/Cloud SDK/google-cloud-sdk"
+export PATH="$SDK/bin:$PATH"
+export CLOUDSDK_PYTHON="$SDK/platform/bundledpython/python.exe"   # gcloud's own Python
+gcloud --version                                                  # should print versions, not "command not found"
+```
+Without `CLOUDSDK_PYTHON`, gcloud may pick up another Python on your machine and fail.
+
+### Firebase CLI: sign in once
+`deploy.sh web` uses the Firebase CLI through `npx`. It has its own sign-in, separate from
+`gcloud auth login`. Run this once before the first web deploy:
+```bash
+npx --yes firebase-tools login
+```
+
+### What gets uploaded to Cloud Build
+`gcloud run deploy --source backend` uploads the `backend` folder. `backend/.gcloudignore` keeps `.env`
+(API keys), `.venv`, tests and scripts out of the upload. Check the list before deploying:
+```bash
+gcloud meta list-files-for-upload backend
+```
+If `.env` or anything under `.venv` is listed, fix `.gcloudignore` first.
+
+### Long Gemini calls: call Cloud Run directly
+Firebase Hosting stops a rewritten `/api` request after **60 seconds**, and Gemini calls (time study,
+quality check) can take longer. So set `VITE_API_BASE` to the Cloud Run URL in `frontend/.env.production`
+by default (find it with `gcloud run services describe linesight-api --region asia-south1 --format='value(status.url)'`):
+```
+VITE_API_BASE=https://linesight-api-xxxxxxxx.a.run.app
+```
+The browser then calls Cloud Run directly (up to its 300 s timeout). `CORS_ORIGINS` already allows the
+Hosting domains. `.env.production` is not in git, so each person who deploys the web app sets it.
+
+### Local vs live sign-in
+- `AUTH_MODE=dev` (backend) and `VITE_DEMO_LOGIN=true` (frontend) are for **local** `.env` files only.
+  They let anyone pick a role without a password.
+- The production build reads `frontend/.env.production`, not `frontend/.env`. Keep `VITE_DEMO_LOGIN`
+  out of it, so the live site always uses real Firebase sign-in.
+- `deploy.sh` sets `AUTH_MODE=firebase` on Cloud Run, whatever your local `.env` says.

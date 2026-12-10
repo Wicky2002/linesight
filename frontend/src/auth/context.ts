@@ -14,6 +14,8 @@ export type AuthState = {
   loading: boolean
   /** true when there is no Firebase config (or VITE_DEMO_LOGIN=true): pick a role, no password */
   demoMode: boolean
+  /** true when the Firebase web config is present (demo mode can still be forced with VITE_DEMO_LOGIN) */
+  firebaseConfigured: boolean
   signIn: (email: string, password: string) => Promise<void>
   signInDemo: (role: Role) => void
   signOut: () => Promise<void>
