@@ -7,7 +7,8 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 
 ## Demo
 
-Demo video: coming with [#26](https://github.com/Wicky2002/linesight/issues/26). Every number on screen comes from [docs/results.md](docs/results.md).
+- **Live app:** https://project-devfest-3b14c.web.app (sign-in required; the API runs on Cloud Run)
+- **Demo video:** _link added after upload_. Every number in it comes from [docs/results.md](docs/results.md).
 
 ## Architecture
 
@@ -38,14 +39,26 @@ Full notes: [docs/architecture.md](docs/architecture.md).
 
 Controls: user roles, human approval, an audit log, run limits, and "check by hand" when the AI isn't sure.
 
-Accuracy numbers (time study, measurement, quality) go in [docs/results.md](docs/results.md) as they are measured.
+## Results so far
+
+Measured on real garments and public datasets; details, method and caveats in [docs/results.md](docs/results.md).
+
+| What | Result |
+|---|---|
+| Final measurement, 5 of our own shirts vs a tape measure | **0.54 cm** mean error (14 of 15 measurements within 1 cm), about 25 s per garment |
+| Inline quality, our own stained T-shirt | Both stains found and boxed; piece failed against the clean golden sample |
+| Inline quality, real sewing stitches ([StitchingNet](docs/results/quality-stitches.md)) | Small anomaly model: AUROC 0.95 (cotton) and 0.98 (denim), up to 92% of defects caught at 5% false alarms. Gemini alone: 35 of 60 caught (lite model) |
+| Inline quality, real fabric (AITEX, MVTec carpet) | Gemini caught 26 of 30 defects, no false fails on 15 good photos |
+| Time study, our own folding and sewing clips | 7 of 13 cycles timed within about 2 s, in about 30 s per clip; cycles it ran together were flagged for a person |
+
+Small samples, measured once: read them as "about", not as benchmarks.
 
 ## Repo layout
 
 ```
 backend/    Python 3.12 · FastAPI · google-genai · google-adk · OR-Tools · OpenCV
 frontend/   React + Vite + TypeScript · Firebase Auth + Firestore
-docs/       architecture, results, demo script, submission, screenshots, Antigravity
+docs/       architecture, data model, deploy guide, results, API examples, Antigravity screenshots
 samples/    test videos, photos, size charts, printable measuring mat (Git LFS)
 scripts/    dev helpers (dev.ps1 for Windows, Makefile for macOS/Linux)
 ```
@@ -84,7 +97,7 @@ Open http://localhost:5173. The page calls `GET /health` on the backend through 
 
 ### Measurement quick check
 
-1. Print [`samples/mat/mat.pdf`](samples/mat/mat.pdf) at **100% scale** (4 A4 sheets) and tape them at the corners of a 100 × 90 cm rectangle (see [samples/photos/README.md](samples/photos/README.md)).
+1. Print [`samples/mat/mat.pdf`](samples/mat/mat.pdf) at **100% scale** (4 A4 sheets) and tape them at the corners of a 100 × 90 cm rectangle (see [samples/photos/README.md](samples/photos/README.md)). If the printer shrank the sheets (the 20 cm line measures 19 cm), set `MAT_MARKER_CM=11.4` in `.env` and lay the outer edges of the black squares 98 × 88 cm apart.
 2. Start the stack as above, sign in as the quality inspector and open **Final measurement**: one photo of a garment on the mat gives every point in cm against the style's size chart (`POST /measurement/check`).
 3. To measure accuracy against a tape, follow [samples/photos/README.md](samples/photos/README.md).
 

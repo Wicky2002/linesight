@@ -3,3 +3,16 @@
 # Use the video player's time, not the wall clock. Leave out the half cycles at the start and end.
 # Then run: python backend/scripts/eval_time_study.py --manual-minutes <how long timing took>
 video,cycle,start_s,end_s
+fold.mp4,1,4,21
+fold.mp4,2,22,33
+fold.mp4,3,34,56
+fold.mp4,4,59,72
+fold.mp4,5,74,87
+fold.mp4,6,88,102
+fold.mp4,7,103,110
+fold.mp4,8,111,126
+sew.mp4,1,0,21
+sew.mp4,2,22,41
+sew.mp4,3,42,63
+sew.mp4,4,64,85
+sew.mp4,5,86,101
