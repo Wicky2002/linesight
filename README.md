@@ -7,12 +7,22 @@ LineSight uses a phone camera and Google's Gemini to do three slow jobs on a gar
 
 ## Demo
 
-- **Live app:** https://project-devfest-3b14c.web.app (needs a team account; judges: see [Try it](#try-it-for-judges) to run it locally without one)
+- **Live app:** https://project-devfest-3b14c.web.app (judge logins under [Try it](#try-it-for-judges))
 - **Demo video:** _link added after upload_. Every number in it comes from [docs/results.md](docs/results.md).
 
 ### Try it (for judges)
 
-The quickest way in is the **local run below: no accounts, one-click role picker, built-in seed data**, only a free Gemini API key. The [demo video](#demo) shows the same flows on real inputs. (The hosted app at https://project-devfest-3b14c.web.app runs on Cloud Run + Firebase but needs a team account.)
+#### On the hosted app (no setup)
+
+https://project-devfest-3b14c.web.app (Cloud Run + Firebase, kept running until 3 Jan 2027). Sign in with a judge account:
+
+| Role | Email | Password |
+|---|---|---|
+| Industrial engineer | `judge-engineer@linesight.test` | `ENGINEER_PASSWORD` |
+| Quality inspector | `judge-inspector@linesight.test` | `INSPECTOR_PASSWORD` |
+| Manager | `judge-manager@linesight.test` | `MANAGER_PASSWORD` |
+
+Please don't change these passwords. Then follow the 5-minute path in the table below.
 
 #### Run it locally (5 minutes)
 
@@ -25,7 +35,9 @@ cp frontend/.env.example frontend/.env  # then set: VITE_DEMO_LOGIN=true
 make setup && make dev                  # Windows: .\scripts\dev.ps1 setup ; .\scripts\dev.ps1
 ```
 
-Open http://localhost:5173, pick a role on the login page and try (about 5 minutes):
+Open http://localhost:5173 and pick a role on the login page.
+
+#### What to try (about 5 minutes, hosted or local)
 
 | Role to pick | What to try |
 |---|---|
