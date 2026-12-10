@@ -26,6 +26,11 @@ export const DEMO_USERS: Record<Role, { id: string; name: string }> = {
   maintenance: { id: 'u-maint', name: 'Chamara Weerasinghe' },
 }
 
+/** Heading for the demo role picker: says why there is no password form. */
+export function demoLoginTitle(firebaseConfigured: boolean): string {
+  return firebaseConfigured ? 'Demo login (local demo mode)' : 'Demo login (no Firebase config)'
+}
+
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
 }

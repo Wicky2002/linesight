@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/useAuth'
-import { ROLES, ROLE_LABELS } from '../auth/roles'
+import { DEMO_USERS, ROLES, ROLE_LABELS, demoLoginTitle } from '../auth/roles'
 import { canOpen, homeFor } from '../nav'
 import { ErrorNote } from '../components/ui'
 import { Logo } from '../components/icons'
 
 export function LoginPage() {
-  const { user, demoMode, signIn, signInDemo } = useAuth()
+  const { user, demoMode, firebaseConfigured, signIn, signInDemo } = useAuth()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -44,12 +44,13 @@ export function LoginPage() {
 
         {demoMode ? (
           <>
-            <p className="small">Demo login (no Firebase config). Pick a role:</p>
+            <p className="small">{demoLoginTitle(firebaseConfigured)}. Pick a role:</p>
             <p className="muted small">Signs in as the seed user for that role. Run the backend with AUTH_MODE=dev to use real data.</p>
             <div className="role-grid">
               {ROLES.map((r) => (
-                <button key={r} className="btn" onClick={() => signInDemo(r)}>
-                  {ROLE_LABELS[r]}
+                <button key={r} className="btn role-btn" onClick={() => signInDemo(r)}>
+                  <span>{ROLE_LABELS[r]}</span>
+                  <span className="role-name">{DEMO_USERS[r].name}</span>
                 </button>
               ))}
             </div>
