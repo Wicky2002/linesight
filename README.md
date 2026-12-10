@@ -24,8 +24,6 @@ Full notes: [docs/architecture.md](docs/architecture.md).
 | Architecture (Gemini + ADK) | Printable ArUco measuring mat |
 | ![Architecture](docs/architecture.svg) | ![ArUco mat](samples/mat/mat-preview.png) |
 
-UI captures (dashboard, annotated measurement, workflow builder) go in [docs/screenshots/](docs/screenshots/) as the frontend screens land.
-
 ## What's inside
 
 | Module | What it does |
