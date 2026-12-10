@@ -46,6 +46,7 @@ Total voice-over: about 330 words. Over 3:00 means trimming words, not speeding 
   hour**; the new plan shares collar and placket between two operators.
 - Batch **B-104** (L2, lot 280): AQL code letter G, sample 32; 14 measured, 1 major and 1 minor, "check 18 more".
 - Anomaly model numbers in `docs/results/anomaly.md` are **synthetic**: do not quote them as factory accuracy.
+- On real fabric (`docs/results/anomaly-real-fabric.md`) the anomaly model catches 7-34% of defects with 0 false alarms, so it only screens; Gemini checks every piece. Don't claim the model finds defects by itself.
 
 ## If something isn't ready
 
