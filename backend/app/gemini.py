@@ -1,15 +1,21 @@
 """Shared Gemini helper: one client, schema-enforced JSON out.
 
 Tests replace `generate_json` with a fake, so nothing here runs without a key.
+When the main model is still busy (429/503) after built-in retries, we try
+`GEMINI_FALLBACK_MODEL` once and record which model answered in `last_model_used`.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from typing import Any
 
 from app.config import settings
+
+# Model that last successfully answered via generate_json (for the audit log).
+last_model_used: str | None = None
 
 
 class GeminiError(RuntimeError):
@@ -89,27 +95,42 @@ def image_part(data: bytes, mime_type: str, high_res: bool = False):
     return part
 
 
-def generate_json(
-    contents: list[Any], schema: dict[str, Any], system: str | None = None, model: str | None = None
-) -> dict[str, Any]:
-    """Call Gemini with a JSON schema and return the parsed object."""
-    from google.genai import types
+def _status_code(exc: BaseException) -> int | None:
+    """Best-effort HTTP status from a google-genai / httpx error."""
+    for attr in ("code", "status_code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str) and value.isdigit():
+            return int(value)
+    response = getattr(exc, "response", None)
+    if response is not None:
+        code = getattr(response, "status_code", None)
+        if isinstance(code, int):
+            return code
+    match = re.search(r"\b(429|503)\b", str(exc))
+    return int(match.group(1)) if match else None
 
-    try:
-        response = _client().models.generate_content(
-            model=model or settings.gemini_model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                response_json_schema=schema,
-                temperature=0,
-            ),
+
+def is_busy_error(exc: BaseException) -> bool:
+    """True when the model is overloaded or the free-tier quota is exhausted."""
+    code = _status_code(exc)
+    if code in (429, 503):
+        return True
+    text = str(exc).lower()
+    return any(
+        needle in text
+        for needle in (
+            "high demand",
+            "resource exhausted",
+            "quota exceeded",
+            "too many requests",
+            "unavailable",
         )
-    except GeminiError:
-        raise
-    except Exception as exc:  # network, quota, safety block...
-        raise GeminiError(f"Gemini call failed: {exc}") from exc
+    )
+
+
+def _parse_json_response(response: Any) -> dict[str, Any]:
     try:
         data = json.loads(response.text or "")
     except json.JSONDecodeError as exc:
@@ -117,3 +138,43 @@ def generate_json(
     if not isinstance(data, dict):
         raise GeminiError("Gemini returned JSON that is not an object")
     return data
+
+
+def generate_json(
+    contents: list[Any], schema: dict[str, Any], system: str | None = None, model: str | None = None
+) -> dict[str, Any]:
+    """Call Gemini with a JSON schema and return the parsed object.
+
+    After the client's built-in retries, a remaining 429/503 tries `GEMINI_FALLBACK_MODEL`
+    once (when set). `last_model_used` is the model that actually answered.
+    """
+    global last_model_used
+    from google.genai import types
+
+    primary = model or settings.gemini_model
+    config = types.GenerateContentConfig(
+        system_instruction=system,
+        response_mime_type="application/json",
+        response_json_schema=schema,
+        temperature=0,
+    )
+    client = _client()
+
+    try:
+        response = client.models.generate_content(model=primary, contents=contents, config=config)
+        last_model_used = primary
+        return _parse_json_response(response)
+    except GeminiError:
+        raise
+    except Exception as primary_exc:
+        fallback = settings.gemini_fallback_model
+        if not fallback or fallback == primary or not is_busy_error(primary_exc):
+            raise GeminiError(f"Gemini call failed: {primary_exc}") from primary_exc
+        try:
+            response = client.models.generate_content(model=fallback, contents=contents, config=config)
+            last_model_used = fallback
+            return _parse_json_response(response)
+        except GeminiError:
+            raise
+        except Exception as fallback_exc:
+            raise GeminiError(f"Gemini call failed: {fallback_exc}") from fallback_exc
