@@ -281,7 +281,7 @@ def gemini_schema() -> dict:
                                 "line_id": s,
                                 "hours": {
                                     "type": "integer",
-                                    "description": "output_vs_target: hours averaged; defect_rate: last N hours",
+                                    "description": "A whole number of hours from 1 to 8 ('an hour' = 1). output_vs_target: hours averaged; defect_rate: last N hours",
                                 },
                             },
                             "required": ["metric", "op"],
