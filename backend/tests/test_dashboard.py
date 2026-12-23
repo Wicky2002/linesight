@@ -6,6 +6,13 @@ from app.db import factory_yesterday, now_iso
 from tests.conftest import bearer
 
 
+def test_trends_say_when_output_is_the_seeded_sample(client, store) -> None:
+    assert client.get("/dashboard/trends?days=14").json()["sample_output"] is True
+    for log in store.query("output_logs"):
+        store.set("output_logs", log["id"], {**log, "source": None})
+    assert client.get("/dashboard/trends?days=14").json()["sample_output"] is False
+
+
 def test_summary_from_seed_data(client) -> None:
     day = factory_yesterday()
     body = client.get(f"/dashboard/summary?date={day}").json()

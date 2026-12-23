@@ -119,6 +119,8 @@ export type DayTotals = {
 }
 
 export type Trends = {
+  /** True when some of the output in this period is the seeded sample, not counted by a supervisor. */
+  sample_output?: boolean
   from: string
   to: string
   days: number

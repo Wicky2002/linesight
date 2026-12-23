@@ -69,7 +69,7 @@ study of that step on that line closes its task.
 **Replay last 30 days** on the Workflows page (`POST /workflows/{id}/replay {days: 1–90}`) runs the
 dry run on each day: *"Over 30 days it would have fired 4 times on 4 days. Busiest day: …"*, with
 each firing's time, line and reason. Nothing is sent or changed; the replay is audited
-(`workflow.replayed`). The seed has 30 days of history (checks, batches, hourly output) so a rule can
+(`workflow.replayed`). The seed has 60 days of history (checks, batches, hourly output) so a rule can
 be tried before it is switched on.
 
 ## Safety
