@@ -10,7 +10,9 @@ What yesterday looks like (the workflow dry runs rely on this):
 - Collar attach (op-02) on Line 1 is timed at about 34 s a piece against a 44 s standard
   (rushed), and its failed pieces trace back to it: the cause finder's demo.
 - Hourly output: Line 1 drops under 80 % of its 60/hour target from 12:00 to 14:00.
-- 30 days of history before that (fewer checks a day), for replaying a rule over a month.
+- 60 days of history before that (fewer checks a day), for replaying a rule over a month and
+  comparing a month with the one before. Its daily output follows two real sewing teams
+  (REAL_OUTPUT_VS_TARGET); its inspections and batches are made up.
   Line 1's collar defects spike on some days; final-check pass rates slip over the last
   3 days, which puts order ORD-7781 at risk (the shipment-risk demo).
 - A second style, ST-2001, that a line can switch to (the time-study planning demo).
@@ -124,7 +126,7 @@ def build(today: date | None = None) -> dict[str, list[Doc]]:
             "line_id": line,
             "date": yday_s,
             "created_at": seeded_at,
-            "target_per_hour": 60,
+            "target_per_hour": TARGET_PER_HOUR,
             "assignments": [
                 {"station": 1, "operation_ids": ["op-01", "op-08"], "workers": 1},
                 {"station": 2, "operation_ids": ["op-02"], "workers": 2},
@@ -324,11 +326,132 @@ YESTERDAY_OUTPUT = {
     "L1": [52, 55, 54, 50, 44, 43, 46, 53],
     "L2": [55, 57, 58, 56, 55, 57, 58, 56],
 }
-HISTORY_DAYS = 30
+# Actual output as a share of the day's target for two real sewing teams, latest working day first.
+# Productivity Prediction of Garment Employees (UCI, https://doi.org/10.24432/C51S6D, CC BY 4.0):
+# a factory in Bangladesh, January to March 2015, actual_productivity / targeted_productivity.
+# Only this daily ratio is real. Our dates, the spread over the hours and the 60 an hour target are not,
+# and the dataset has no quality records, so inspections and batches stay made up.
+REAL_OUTPUT_VS_TARGET = {
+    "L1": [  # team 8: some days far below target
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.54,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.39,
+        1.0,
+        0.89,
+        1.0,
+        1.0,
+        0.71,
+        1.19,
+        0.79,
+        1.0,
+        0.5,
+        0.52,
+        0.71,
+        1.0,
+        0.84,
+        0.4,
+        0.78,
+        0.57,
+        0.67,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.69,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.06,
+        1.06,
+        1.06,
+        1.06,
+        1.06,
+        1.06,
+        1.06,
+        1.06,
+        1.0,
+        1.0,
+        1.06,
+    ],
+    "L2": [  # team 11: steadier
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.85,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.9,
+        1.0,
+        1.17,
+        1.0,
+        0.81,
+        1.0,
+        1.0,
+        1.0,
+        1.45,
+        0.94,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.74,
+        1.0,
+        0.79,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.83,
+        1.0,
+        1.0,
+        1.35,
+        1.0,
+        0.52,
+    ],
+}
+REAL_OUTPUT_SOURCE = "uci-garment-productivity"
+TARGET_PER_HOUR = 60
+HISTORY_DAYS = 60
 
 
 def _history(today: date, batch_threshold: float) -> dict[str, list[Doc]]:
-    """Yesterday's hourly output plus 30 days before it: checks, batches and output (Mon-Sat)."""
+    """Yesterday's hourly output plus HISTORY_DAYS before it: checks, batches and output (Mon-Sat)."""
     rng = random.Random(1042)  # same history every time
     yday = today - timedelta(days=1)
     output: list[Doc] = []
@@ -339,17 +462,17 @@ def _history(today: date, batch_threshold: float) -> dict[str, list[Doc]]:
     inspections: list[Doc] = []
     batches: list[Doc] = []
     collar_spike_days = {3, 9, 17, 24}  # days ago (counting from yesterday) when op-02 makes defects
+    worked = 0  # working days back, to walk through the real figures
     for ago in range(1, HISTORY_DAYS + 1):
         day = yday - timedelta(days=ago)
         if day.weekday() == 6:  # Sunday: the factory is closed
             continue
         d = day.isoformat()
         for line in LINES:
-            base = 56 if line == "L2" else 54
-            slow_from = 12 if (line == "L1" and ago in {5, 12, 20}) else None
+            per_hour = TARGET_PER_HOUR * REAL_OUTPUT_VS_TARGET[line][worked]
             for h in range(8, 16):
-                pieces = base + rng.randint(-3, 3) - (12 if slow_from and h >= slow_from and h < slow_from + 3 else 0)
-                output.append(_output(line, day, h, pieces))
+                pieces = round(per_hour) + rng.randint(-3, 3)
+                output.append({**_output(line, day, h, pieces), "source": REAL_OUTPUT_SOURCE})
             for i in range(12):
                 minutes = 8 * 60 + 40 * i
                 spike = line == "L1" and ago in collar_spike_days and i in (3, 6, 9)
@@ -406,6 +529,7 @@ def _history(today: date, batch_threshold: float) -> dict[str, list[Doc]]:
                     "ship_decision": "ship" if pass_rate >= batch_threshold else "pending",
                 }
             )
+        worked += 1
     return {"inspections": inspections, "batches": batches, "output_logs": output}
 
 
@@ -452,7 +576,7 @@ def _orders(today: date) -> list[Doc]:
 
 
 # Tuned so the order is on track at last month's pass rate but late at the last 3 days' rate.
-ORDER_7781_QUANTITY = 37_000
+ORDER_7781_QUANTITY = 40_000
 ORDER_7781_DUE_IN = 34  # working days
 ORDER_7781_BEFORE = 0
 

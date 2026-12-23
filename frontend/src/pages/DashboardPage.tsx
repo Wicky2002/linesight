@@ -102,6 +102,15 @@ export function DashboardPage() {
 
       <div className={loading && trends ? 'loading-frame' : undefined}>
         {trends && <Kpis trends={trends} lines={shown} pending={summary?.pending_approvals ?? null} canApprove={canOpen(user?.role ?? null, '/approvals')} />}
+        {trends?.sample_output && (
+          <p className="small muted">
+            Sample data. Daily output against target follows real 2015 records from a garment factory in Bangladesh (
+            <a href="https://doi.org/10.24432/C51S6D" target="_blank" rel="noreferrer">
+              UCI dataset, CC BY 4.0
+            </a>
+            ). Quality checks are made up.
+          </p>
+        )}
         {trends && <TrendCharts trends={trends} lines={shown} allLines={allLines} lineName={lineName} />}
         {!trends && sources && !sources.production && (
           <p className="notice" style={{ marginBottom: '1rem' }}>

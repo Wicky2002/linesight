@@ -26,6 +26,7 @@ from app.auth import AnyRole
 from app.db import Doc, Store, factory_today, now_iso
 from app.insights import output as output_mod
 from app.routers import StoreDep
+from app.seed_data import REAL_OUTPUT_SOURCE
 from app.workflows.dry_run import line_stats
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -204,6 +205,7 @@ def trends(store: Store, end: str, days: int = 30) -> dict[str, Any]:
         "days": days,
         "lines": lines,
         "target_per_hour": targets,
+        "sample_output": any(o.get("source") == REAL_OUTPUT_SOURCE for o in cur[2]),
         "series": series,
         "totals": {
             "current": _period_totals(*cur),
