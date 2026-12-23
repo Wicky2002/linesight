@@ -9,8 +9,8 @@ Keep both outside the repo: neither licence allows putting the images in it.
 
 AITEX strips (256 x 4096) are cut into 16 tiles of 256 x 256, because the model shrinks each photo to
 128 x 128 and a whole strip would lose its defects. Every tile of a defect-free strip is a good piece.
-Each defect image gives one bad piece: the tile holding most of its defect mask. AITEX fabrics 02 and 03
-are used (the two with the most defect images). MVTec carpet: train/good and test/good are good pieces,
+Each defect image gives one bad piece: the tile holding most of its defect mask. AITEX fabrics 00 to 04
+and 06 are used (05 and 08 have one defect image each). MVTec carpet: train/good and test/good are good pieces,
 test/<defect> are bad ones. Then run train_anomaly.py and eval_anomaly_thresholds.py on each set.
 """
 
@@ -78,7 +78,7 @@ def mvtec(src_root: Path, out_root: Path, name: str) -> None:
 
 def main() -> None:
     unpacked, prepared = Path(sys.argv[1]), Path(sys.argv[2])
-    for fabric in ("02", "03"):
+    for fabric in ("00", "01", "02", "03", "04", "06"):
         aitex(unpacked, prepared, fabric)
     mvtec(unpacked, prepared, "carpet")
 

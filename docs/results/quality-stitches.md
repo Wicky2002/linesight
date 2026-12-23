@@ -9,6 +9,7 @@ images are not in this repo.
 
 Trained only on good stitches of one fabric (same split as `train_anomaly.py`), scored on the held-out
 good photos and on every defective photo of that fabric. `backend/scripts/eval_anomaly_thresholds.py`.
+Measured before the detail check was added ([anomaly-real-fabric.md](anomaly-real-fabric.md)); not repeated since.
 
 | Fabric | Separation (AUROC) | Caught at the app's threshold | False alarms | Caught if 5% false alarms allowed |
 |---|---:|---:|---:|---:|
@@ -16,7 +17,7 @@ good photos and on every defective photo of that fabric. `backend/scripts/eval_a
 | Denim | 0.983 | 446 of 1078 (41%) | 0 of 40 | 992 of 1078 (92%), 2 of 40 false |
 
 On stitches the small model separates good from bad far better than on fabric weave
-([anomaly-real-fabric.md](anomaly-real-fabric.md): 0.64-0.82). Its built-in 25% margin keeps false alarms
+([anomaly-real-fabric.md](anomaly-real-fabric.md): 0.64-0.82 for the same version). Its built-in 25% margin keeps false alarms
 at zero but lets most defects through; a tighter threshold catches 83-92%.
 
 ## Gemini quality check (golden sample vs piece)

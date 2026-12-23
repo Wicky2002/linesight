@@ -1,57 +1,55 @@
 # Anomaly model on real fabric photos
 
-Measured 10 Dec 2026 on two public datasets of **real** fabric (not garments from our line, and not our
+Measured 10 Dec 2026, and again 23 Dec 2026 after adding the detail check, on two public datasets of **real** fabric (not garments from our line, and not our
 camera). Each model was trained only on photos of good fabric, then tested on a fifth of the good photos it
 never saw and on every defective photo.
 
 ## Results at the model's own threshold
 
-| Set | Good photos (train / test) | False alarms on good | Defects caught | AUROC |
+"Before" is the model with only its first check (128 x 128, looks at what is where). "Now" adds the detail
+check (256 x 256, looks for small marks) beside it; a photo is flagged when either check flags it.
+
+| Set | Good photos (train / test) | False alarms, before → now | Defects caught, before → now | AUROC, before → now |
 |---|---|---|---|---|
-| AITEX fabric 02 | 256 / 64 | 0 of 64 (0%) | 13 of 38 (34%) | 0.79 |
-| AITEX fabric 03 | 256 / 64 | 0 of 64 (0%) | 2 of 29 (7%) | 0.64 |
-| MVTec AD carpet | 247 / 61 | 0 of 61 (0%) | 14 of 89 (16%) | 0.82 |
+| AITEX fabric 00 | 256 / 64 | 1 → 2 of 64 | 1 → 4 of 7 | 0.97 → 0.93 |
+| AITEX fabric 01 | 256 / 64 | 0 → 2 of 64 | 1 → 9 of 12 | 0.96 → 0.99 |
+| AITEX fabric 03 | 256 / 64 | 0 → 1 of 64 | 2 → 10 of 29 | 0.64 → 0.92 |
+| AITEX fabric 04 | 256 / 64 | 0 → 3 of 64 | 0 → 4 of 9 | 0.70 → 0.94 |
+| AITEX fabric 06 | 256 / 64 | 0 → 0 of 64 | 0 → 3 of 6 | 0.77 → 0.96 |
+| MVTec AD carpet | 247 / 61 | 0 → 2 of 61 | 14 → 52 of 89 | 0.82 → 0.90 |
+| **These six together** | | **1 → 10 of 381 (2.6%)** | **18 → 82 of 152 (12% → 54%)** | |
+| AITEX fabric 02 (used for tuning) | 256 / 64 | 0 → 1 of 64 | 13 → 29 of 38 | 0.79 → 0.99 |
 
 AUROC is the chance that a random defective photo scores higher than a random good one (0.5 = guessing,
 1.0 = perfect).
 
-By defect type:
+The photo size, patch size and features were chosen on fabric 02 only, so its row flatters the model; quote the
+six together. One choice came later: a first run on every set showed that a threshold set by the single worst
+good photo was too cautious, so it became the level about 3% of good photos pass.
 
-| Set | Defect (dataset's own code or name) | Photos | Caught |
-|---|---|---|---|
-| AITEX fabric 02 | 002 / 006 / 019 / 023 / 030 | 1 / 7 / 23 / 3 / 4 | 0 / 7 / 3 / 0 / 3 |
-| AITEX fabric 03 | 010 / 016 / 019 / 022 / 025 / 030 | 9 / 3 / 5 / 3 / 5 / 4 | 0 / 0 / 0 / 1 / 1 / 0 |
-| MVTec carpet | color / cut / hole / metal_contamination / thread | 19 / 17 / 17 / 17 / 19 | 10 / 3 / 0 / 0 / 1 |
+By defect type, now:
 
-## With a looser threshold
-
-The threshold is the highest score of the held-out good photos plus a 25% margin, so the model almost
-never raises a false alarm. Allowing some false alarms catches more:
-
-| Set | Threshold | False alarms | Caught |
-|---|---|---|---|
-| AITEX fabric 02 | own (max good x 1.25) | 0% | 34% |
-| | no margin (max good) | 0% | 47% |
-| | 5% false alarms | 6% | 63% |
-| AITEX fabric 03 | own | 0% | 7% |
-| | no margin | 0% | 7% |
-| | 5% false alarms | 6% | 28% |
-| MVTec carpet | own | 0% | 16% |
-| | no margin | 2% | 28% |
-| | 5% false alarms | 5% | 53% |
+| Set | Defect (dataset's own code or name) | Caught |
+|---|---|---|
+| AITEX fabric 00 | 002 / 022 | 3 of 3 / 1 of 4 |
+| AITEX fabric 01 | 002 / 019 / 023 / 030 / 036 | 2 of 5 / 1 of 1 / 2 of 2 / 3 of 3 / 1 of 1 |
+| AITEX fabric 02 | 002 / 006 / 019 / 023 / 030 | 0 of 1 / 7 of 7 / 16 of 23 / 2 of 3 / 4 of 4 |
+| AITEX fabric 03 | 010 / 016 / 019 / 022 / 025 / 030 | 2 of 9 / 3 of 3 / 0 of 5 / 2 of 3 / 1 of 5 / 2 of 4 |
+| AITEX fabric 04 | 006 / 019 / 029 / 030 | 1 of 1 / 3 of 5 / 0 of 1 / 0 of 2 |
+| AITEX fabric 06 | 019 / 022 | 3 of 4 / 0 of 2 |
+| MVTec carpet | color / cut / hole / metal_contamination / thread | 15 of 19 / 12 of 17 / 15 of 17 / 2 of 17 / 8 of 19 |
 
 ## What this means
 
-- On real fabric the anomaly model is a cautious first screen. It rarely flags good fabric, but it misses
-  most defects, so **it cannot pass pieces on its own**.
-- The app already doesn't let it. A piece passes on the model alone only once the model has caught at
-  least 95% of 20 or more defects that inspectors confirmed; until then Gemini checks every piece. On these
-  numbers no model would qualify, so Gemini keeps seeing every piece. The safety rule works as designed.
-- Why it is weak: to run in the browser with no network, it shrinks each photo to 128 x 128 and describes
-  each patch with 8 simple colour and edge numbers. Small defects (holes, single threads, specks) vanish at
-  that size. Methods that use deep image features score much higher on these benchmarks.
-- What would help: score tiles of the photo instead of the whole photo shrunk, use features from a small
-  pretrained network, and set the threshold from inspector-confirmed results instead of a fixed margin.
+- The model now catches about half the defects on fabric it was not tuned on, with a false alarm on about
+  1 good photo in 40. A false alarm costs one look by Gemini or a person.
+- It still misses nearly half, so **it cannot pass pieces on its own**, and the app doesn't let it: a piece
+  passes on the model alone only once the model has caught at least 95% of 20 or more defects that inspectors
+  confirmed. Until then Gemini checks every piece.
+- The detail check does not know where things belong. Only the first check finds a missing pocket, which is why
+  both run.
+- Still weak: metal specks on carpet and several AITEX codes with few photos. Methods that use a pretrained
+  network's features score higher on these benchmarks, at the cost of a much larger download for the tablet.
 - Do not quote the synthetic numbers in [anomaly.md](anomaly.md) as accuracy. Quote these, and say they
   are public fabric datasets, not our line.
 
@@ -60,8 +58,8 @@ never raises a false alarm. Allowing some false alarms catches more:
 The images are **not** in this repo; neither licence allows it. Download them yourself:
 
 - **AITEX Fabric Image Database (AFID)**: https://www.aitex.es/afid/ (`Defect_images`, `NODefect_images`,
-  `Mask_images`). 256 x 4096 strips of 7 fabrics; we used fabrics 02 and 03, the two with the most defect
-  images. Each strip is cut into 16 squares: every square of a good strip is a good photo, and each defect
+  `Mask_images`). 256 x 4096 strips of 7 fabrics; we used 00 to 04 and 06 (05 has one defect
+  image). Each strip is cut into 16 squares: every square of a good strip is a good photo, and each defect
   image gives one defective photo, the square holding most of its defect mask. The defect codes are listed in
   the paper. Cite (as the AITEX page asks): J. Silvestre-Blanes et al., "AFID: a public fabric image database
   for defect detection", AUTEX Research Journal, No. 4, 2019.
@@ -76,7 +74,7 @@ The images are **not** in this repo; neither licence allows it. Download them yo
 python backend/scripts/prep_fabric_datasets.py <unpacked> <prepared>
 cd <prepared>
 python <repo>/backend/scripts/train_anomaly.py aitex-fabric-02 --style aitex-fabric-02 --view fabric --report <out>.md
-python <repo>/backend/scripts/eval_anomaly_thresholds.py aitex-fabric-02 aitex-fabric-03 mvtec-carpet
+python <repo>/backend/scripts/eval_anomaly_thresholds.py aitex-fabric-00 aitex-fabric-01 aitex-fabric-02 aitex-fabric-03 aitex-fabric-04 aitex-fabric-06 mvtec-carpet
 ```
 
 The split is fixed (seed 1), so the same files give the same numbers.

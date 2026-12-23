@@ -87,6 +87,7 @@ Measured on real garments and public datasets; details, method and caveats in [d
 | Final measurement, 5 of our own shirts vs a tape measure | **0.54 cm** mean error (14 of 15 measurements within 1 cm), about 25 s per garment |
 | Inline quality, our own stained T-shirt | Both stains found and boxed; piece failed against the clean golden sample |
 | Inline quality, real sewing stitches ([StitchingNet](docs/results/quality-stitches.md)) | Small anomaly model: AUROC 0.95 (cotton) and 0.98 (denim), up to 92% of defects caught at 5% false alarms. Gemini alone: 35 of 60 caught (lite model) |
+| Offline anomaly model, real fabric ([AITEX, MVTec](docs/results/anomaly-real-fabric.md)) | 82 of 152 defects caught (54%) on six fabrics it was not tuned on, up from 18, with 10 false alarms in 381 good photos |
 | Inline quality, real fabric (AITEX, MVTec carpet) | Gemini caught 26 of 30 defects, no false fails on 15 good photos |
 | Time study, our own folding and sewing clips | 7 of 13 cycles timed within about 2 s, in about 30 s per clip; cycles it ran together were flagged for a person |
 

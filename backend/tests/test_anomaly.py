@@ -46,6 +46,21 @@ def test_model_round_trips_through_a_document(model) -> None:
     assert len(json.dumps(doc)) < 200_000  # small enough for a Firestore doc and a tablet
 
 
+def test_each_check_covers_what_the_other_cannot(model) -> None:
+    """The detail check sees marks but not where they are, so only the position check finds a missing pocket."""
+    for defect in ("stain", "hole"):
+        assert anomaly.ratios(model, piece(100, defect))[1].max() > 1, defect
+    position, detail = (r.max() for r in anomaly.ratios(model, piece(100, "missing_pocket")))
+    assert position > 1 > detail
+
+
+def test_a_model_trained_before_the_detail_check_still_works(model) -> None:
+    doc = {k: v for k, v in model.to_doc().items() if k != "detail"}
+    old = anomaly.Model.from_doc({**doc, "version": 1})
+    assert old.detail is None and len(anomaly.ratios(old, piece(100))) == 1
+    assert anomaly.score(old, piece(100, "missing_pocket")).flagged
+
+
 def test_too_few_photos() -> None:
     with pytest.raises(ValueError):
         anomaly.train([piece(i) for i in range(3)], "x")
