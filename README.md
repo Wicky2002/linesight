@@ -3,6 +3,8 @@
 **An AI helper for garment factories: faster time studies, quality checks and easier work for managers.**
 DevFest Sri Lanka 2026 · AI Kasthiram hackathon · Track 4: Future of Work
 
+**Finalist:** one of the 12 finalists of AI Kasthiram. See us at the finale, DevFest Sri Lanka 2026 main conference, Monarch Imperial, Sunday 3 January 2027.
+
 LineSight uses a phone camera and Google's Gemini to do three slow jobs on a garment line. It times each worker's task from a short video and works out the standard minute value (SMV). It checks pieces against a perfect sample to catch defects and trace them to the step that caused them. It measures finished garments on a printed marker mat against the buyer's size chart. Managers see everything on one dashboard and can set up their own automatic tasks just by typing what they want ("If defects go above 3%, alert the supervisor"). ADK agents run those tasks with a small, fixed set of tools, and a person approves every big change.
 
 ## Demo
