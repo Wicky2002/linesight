@@ -124,6 +124,25 @@ def test_unknown_tool_is_rejected(client, fake_gemini) -> None:
     assert "not valid" in r.json()["detail"]["message"]
 
 
+def test_invalid_draft_gets_one_retry_told_what_was_wrong(client, fake_gemini, monkeypatch) -> None:
+    good = EXAMPLES["If defects go above 3%, alert the supervisor"]["workflow"]
+    bad = {**good, "conditions": [{"metric": "defect_rate", "op": ">", "value": 3, "hours": 999999}]}
+    replies = [{"workflow": bad, "unsupported": []}, {"workflow": good, "unsupported": []}]
+    asked = []
+
+    def fake(contents, schema, system=None):
+        asked.append(contents[0])
+        return replies[len(asked) - 1]
+
+    monkeypatch.setattr(gemini, "generate_json", fake)
+    request = "පැයක් ඇතුළත දෝෂ 3% ට වඩා වැඩි වුණොත් සුපර්වයිසර්ට කියන්න"
+    r = client.post("/workflows/draft", json={"request": request})
+    assert r.status_code == 200, r.text
+    assert r.json()["request"] == request  # what the manager typed, not the retry note
+    assert len(asked) == 2
+    assert asked[1].startswith(request) and "hours" in asked[1]
+
+
 def test_without_gemini_key_draft_returns_503(client) -> None:
     r = client.post("/workflows/draft", json={"request": "If defects go above 3%, alert the supervisor"})
     assert r.status_code == 503
