@@ -48,6 +48,10 @@ By defect type, now:
   confirmed. Until then Gemini checks every piece.
 - The detail check does not know where things belong. Only the first check finds a missing pocket, which is why
   both run.
+- It needs many good photos. These models had about 250; one trained on 60 carpet photos caught only 3 of 10
+  defects in a quick check.
+- The browser gives the same answer as the server: 16 of 16 carpet photos agreed, scores within 0.004, about
+  0.13 s a photo on a laptop.
 - Still weak: metal specks on carpet and several AITEX codes with few photos. Methods that use a pretrained
   network's features score higher on these benchmarks, at the cost of a much larger download for the tablet.
 - Do not quote the synthetic numbers in [anomaly.md](anomaly.md) as accuracy. Quote these, and say they
