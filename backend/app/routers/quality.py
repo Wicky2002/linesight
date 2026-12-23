@@ -264,7 +264,7 @@ def quality_scores(store: StoreDep, user: AnyRole, style_id: str | None = None) 
 
 
 def _summary(doc: Doc) -> Doc:
-    return {k: v for k, v in doc.items() if k not in ("bank", "mean", "std")}
+    return {k: v for k, v in doc.items() if k not in ("bank", "mean", "std", "detail")}
 
 
 @router.post("/models")

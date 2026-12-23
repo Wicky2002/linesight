@@ -12,6 +12,11 @@ Factories have thousands of good pieces and few photos of defects, so the model 
 4. A new photo's patch score is the distance to its nearest normal patch; the photo's score is
    its worst patch. The threshold is set on good photos held out from the bank.
 
+A second, sharper check runs beside it (DETAIL_*): the photo at twice the size, with the darkest and
+lightest small block of each patch added and no position. It finds small marks, holes and threads that
+vanish at SIZE; the first check finds things in the wrong place. A piece is flagged when either one
+passes its own threshold. Models trained before it existed have no `detail` and still work.
+
 PatchCore normally uses a pretrained CNN's features; these hand-made features need no download
 and run the same way in the browser (frontend/src/modules/anomaly.ts), so a tablet can screen
 pieces with no network. features() here and there must stay identical.
@@ -34,12 +39,21 @@ POSITION_WEIGHT = 2.0  # tuned on tests/synthetic_pieces.py: lower misses a miss
 MAX_BANK = 1200
 MIN_TRAIN = 5
 FEATURE_NAMES = ("r", "g", "b", "sd_r", "sd_g", "sd_b", "edge_x", "edge_y", "row", "col")
-VERSION = 1
+VERSION = 2
+
+DETAIL_SIZE = 256
+DETAIL_PATCH = 32  # same share of the photo as PATCH in SIZE, so both checks share one GRID
+DETAIL_STRIDE = 16
+DETAIL_BLOCK = 4
+DETAIL_NAMES = ("r", "g", "b", "sd_r", "sd_g", "sd_b", "edge_x", "edge_y", "darkest", "lightest")
+DETAIL_FOLDS = 4
+DETAIL_FALSE_ALARMS = 0.03
+MAX_FIT = 40_000  # patches the coreset picks from; more only makes training slower
 
 
-def prepare(image_bgr: np.ndarray) -> np.ndarray:
-    """Photo -> SIZE x SIZE RGB floats 0-255 (the browser does the same with a canvas)."""
-    small = cv2.resize(image_bgr, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+def prepare(image_bgr: np.ndarray, size: int = SIZE) -> np.ndarray:
+    """Photo -> size x size RGB floats 0-255 (the browser averages the same way)."""
+    small = cv2.resize(image_bgr, (size, size), interpolation=cv2.INTER_AREA)
     return cv2.cvtColor(small, cv2.COLOR_BGR2RGB).astype(np.float64)
 
 
@@ -64,6 +78,32 @@ def features(rgb: np.ndarray) -> np.ndarray:
             out[k, 9] = j / (GRID - 1)
             k += 1
     return out
+
+
+def detail_features(rgb: np.ndarray) -> np.ndarray:
+    """(GRID*GRID, len(DETAIL_NAMES)) features of a photo prepared at DETAIL_SIZE."""
+    size, patch, block = DETAIL_SIZE, DETAIL_PATCH, DETAIL_BLOCK
+    gray = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    dx = np.zeros_like(gray)
+    dy = np.zeros_like(gray)
+    dx[:, 1:] = np.abs(gray[:, 1:] - gray[:, :-1])
+    dy[1:, :] = np.abs(gray[1:, :] - gray[:-1, :])
+    at = np.arange(GRID) * DETAIL_STRIDE
+
+    def box_mean(a: np.ndarray) -> np.ndarray:
+        s = cv2.integral(a)
+        lo, hi = at, at + patch
+        return (s[hi][:, hi] - s[lo][:, hi] - s[hi][:, lo] + s[lo][:, lo]) / patch**2
+
+    mean = [box_mean(rgb[:, :, c]) for c in range(3)]
+    sd = [np.sqrt(np.maximum(box_mean(rgb[:, :, c] ** 2) - mean[c] ** 2, 0)) for c in range(3)]
+    s = cv2.integral(gray)
+    blocks = (s[block:, block:] - s[:-block, block:] - s[block:, :-block] + s[:-block, :-block]) / block**2
+    inside = patch - block + 1  # blocks that fit wholly inside a patch
+    w = np.lib.stride_tricks.sliding_window_view(blocks, (inside, inside))[::DETAIL_STRIDE, ::DETAIL_STRIDE]
+    assert size - patch == (GRID - 1) * DETAIL_STRIDE
+    columns = [*mean, *sd, box_mean(dx), box_mean(dy), w.min((2, 3)), w.max((2, 3))]
+    return np.stack([c.ravel() for c in columns], 1) / 255
 
 
 def _normalise(f: np.ndarray, mean: np.ndarray, std: np.ndarray) -> np.ndarray:
@@ -93,6 +133,66 @@ def _patch_scores(z: np.ndarray, bank: np.ndarray) -> np.ndarray:
 
 
 @dataclass
+class Detail:
+    """The sharper check: normal patches at DETAIL_SIZE, with its own threshold."""
+
+    mean: np.ndarray
+    std: np.ndarray
+    bank: np.ndarray
+    threshold: float
+
+    def scores(self, feats: np.ndarray) -> np.ndarray:
+        return _patch_scores((feats - self.mean) / self.std, self.bank)
+
+    def to_doc(self) -> dict[str, Any]:
+        return {
+            "size": DETAIL_SIZE,
+            "patch": DETAIL_PATCH,
+            "stride": DETAIL_STRIDE,
+            "block": DETAIL_BLOCK,
+            "mean": [round(float(v), 6) for v in self.mean],
+            "std": [round(float(v), 6) for v in self.std],
+            "bank": [round(float(v), 3) for v in self.bank.ravel()],
+            "bank_rows": int(self.bank.shape[0]),
+            "dims": int(self.bank.shape[1]),
+            "threshold": round(self.threshold, 4),
+        }
+
+    @classmethod
+    def from_doc(cls, doc: dict[str, Any]) -> Detail:
+        bank = np.array(doc["bank"], dtype=np.float64).reshape(-1, int(doc["dims"]))
+        return cls(np.array(doc["mean"]), np.array(doc["std"]), bank, float(doc["threshold"]))
+
+
+def _train_detail(images_bgr: list[np.ndarray], order: np.ndarray, seed: int) -> Detail:
+    feats = [detail_features(prepare(im, DETAIL_SIZE)) for im in images_bgr]
+
+    def fit(idx: np.ndarray) -> Detail:
+        stacked = np.vstack([feats[i] for i in idx])
+        mean, std = stacked.mean(0), stacked.std(0) + 1e-3
+        z = (stacked - mean) / std
+        if len(z) > MAX_FIT:
+            z = z[np.random.default_rng(seed).choice(len(z), MAX_FIT, replace=False)]
+        return Detail(mean, std, _coreset(z, MAX_BANK, seed), 0.0)
+
+    # Every good photo is held out once, so the threshold rests on all of them, not on a fifth.
+    held = []
+    for k in range(DETAIL_FOLDS):
+        out, rest = (
+            order[k::DETAIL_FOLDS],
+            np.concatenate([order[j::DETAIL_FOLDS] for j in range(DETAIL_FOLDS) if j != k]),
+        )
+        fold = fit(rest)
+        held += [float(fold.scores(feats[i]).max()) for i in out]
+    final = fit(order)
+    # Not the worst photo, which one odd piece would set for all, but the level about 3 good pieces in 100
+    # pass: a flagged piece only goes on to Gemini or a person, a missed defect goes to the buyer.
+    # Few photos show little of what is normal, so they get a wider margin: 25% up to 20 photos, 10% at 50.
+    final.threshold = float(np.quantile(held, 1 - DETAIL_FALSE_ALARMS)) * (1 + min(0.25, 5 / len(held)))
+    return final
+
+
+@dataclass
 class Model:
     style_id: str
     view: str
@@ -102,9 +202,10 @@ class Model:
     threshold: float
     trained_on: int
     held_out_scores: list[float]
+    detail: Detail | None = None
 
     def to_doc(self) -> dict[str, Any]:
-        return {
+        doc = {
             "version": VERSION,
             "style_id": self.style_id,
             "view": self.view,
@@ -122,6 +223,9 @@ class Model:
             "trained_on": self.trained_on,
             "held_out_scores": [round(s, 4) for s in self.held_out_scores],
         }
+        if self.detail:
+            doc["detail"] = self.detail.to_doc()
+        return doc
 
     @classmethod
     def from_doc(cls, doc: dict[str, Any]) -> Model:
@@ -135,6 +239,7 @@ class Model:
             threshold=float(doc["threshold"]),
             trained_on=int(doc["trained_on"]),
             held_out_scores=list(doc.get("held_out_scores") or []),
+            detail=Detail.from_doc(doc["detail"]) if doc.get("detail") else None,
         )
 
 
@@ -158,7 +263,8 @@ def train(images_bgr: list[np.ndarray], style_id: str, view: str = "front", seed
     # Margin over the worst good photo we held out; a single held-out photo gets a wider margin.
     threshold = max(held) * (1.25 if len(held) > 1 else 1.5)
     mean, std, bank = build(order)  # final model sees every good photo
-    return Model(style_id, view, mean, std, bank, threshold, len(images_bgr), held)
+    detail = _train_detail(images_bgr, order, seed)
+    return Model(style_id, view, mean, std, bank, threshold, len(images_bgr), held, detail)
 
 
 @dataclass
@@ -181,11 +287,20 @@ class Result:
         }
 
 
-def score(model: Model, image_bgr: np.ndarray) -> Result:
+def ratios(model: Model, image_bgr: np.ndarray) -> list[np.ndarray]:
+    """Patch score / threshold for each check the model has: position first, then detail."""
     z = _normalise(features(prepare(image_bgr)), model.mean, model.std)
-    s = _patch_scores(z, model.bank)
-    grid = (s / model.threshold).reshape(GRID, GRID)
-    worst = float(s.max())
+    out = [_patch_scores(z, model.bank) / model.threshold]
+    if model.detail:
+        sharp = model.detail.scores(detail_features(prepare(image_bgr, DETAIL_SIZE)))
+        out.append(sharp / model.detail.threshold)
+    return out
+
+
+def score(model: Model, image_bgr: np.ndarray) -> Result:
+    ratio = np.max(ratios(model, image_bgr), axis=0)  # a patch counts by whichever check finds it stranger
+    grid = ratio.reshape(GRID, GRID)
+    worst = float(ratio.max()) * model.threshold  # in the first check's units, so score > threshold = flagged
     flagged = worst > model.threshold
     box = None
     if flagged:
