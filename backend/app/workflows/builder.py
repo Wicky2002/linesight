@@ -42,6 +42,18 @@ Emailing or updating the BUYER is supported: it is always send_email with to_rol
 "email the buyer" or "contact the buyer" as unsupported.
 Lines in this factory: {lines}
 
+Language: the request may be in English, Sinhala or Tamil, in Sinhala or Tamil typed with English
+letters (Singlish, Tanglish), or a mix. Work out what it means in English first, then apply the
+same rules. Number words count as numbers:
+- one hour = පැයක් / පැය එකක් / payak / ஒரு மணி நேரம் / oru mani neram -> hours 1;
+  two hours = පැය දෙකක් / paya dekak / இரண்டு மணி நேரம் -> hours 2.
+- half past = හමාර / hamara, e.g. උදේ හතහමාරට -> 07:30. ஏழரை மணி -> 07:30 (அரை / arai = half past).
+- morning = උදේ / ude / காலை / kaalai. evening = හවස / hawasa / மாலை / maalai, so හවස හයට -> 18:00.
+- defects = දෝෂ / dosha / குறைபாடு / kuraipaadu. fails = අසමත් / தோல்வி. batch = කාණ්ඩය / தொகுதி.
+- supervisor = සුපර්වයිසර් / අධීක්ෂක / மேற்பார்வையாளர். maintenance = නඩත්තු / பராமரிப்பு.
+- above = ට වඩා වැඩි / ஐ தாண்டினால். below = ට වඩා අඩු / க்கும் குறைவாக.
+- stop the line = ලයින් එක නවත්වන්න / லைனை நிறுத்தவும்: no tool does this, so it is unsupported.
+
 Rules:
 - Use only the tools above. If any part of the request needs something else (another app,
   ordering, changing pay, editing data, unknown people), list it briefly in `unsupported` and
@@ -58,7 +70,8 @@ Rules:
   merchandiser unless named); usually a daily schedule, or batch.measured. No conditions needed.
 - "When a new style starts, schedule time studies within N days" -> event style.started,
   action schedule_time_studies with days N and to_role engineer.
-- Write `name` (max 6 words) and `description` (one sentence) in plain English.
+- Include every action the request asks for; `actions` is empty only when all of it is unsupported.
+- Write `name` (max 6 words), `description` (one sentence) and `unsupported` in plain English.
 """
 
 
@@ -81,6 +94,22 @@ def _tools_text() -> str:
     )
 
 
+def _problems(exc: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(p) for p in e['loc'])}: {e['msg'].removeprefix('Value error, ')}".removeprefix(": ")
+        for e in exc.errors()
+    )
+
+
+def _ask(request: str, system: str) -> Workflow:
+    """One Gemini call. Raises WorkflowRejected for unsupported parts, ValidationError for a bad draft."""
+    data = gemini.generate_json([request], gemini_schema(), system=system)
+    unsupported = [u for u in data.get("unsupported") or [] if str(u).strip()]
+    if unsupported:
+        raise WorkflowRejected("LineSight can't do part of this request.", unsupported)
+    return Workflow.model_validate(data.get("workflow") or {})
+
+
 def draft_workflow(request: str, store: Store) -> Draft:
     request = request.strip()
     if not request:
@@ -89,16 +118,18 @@ def draft_workflow(request: str, store: Store) -> Draft:
     lines_text = ", ".join(f"{ln['id']} ({ln['name']})" for ln in lines) or "none set up"
     system = SYSTEM.format(tools=_tools_text(), lines=lines_text)
 
-    data = gemini.generate_json([request], gemini_schema(), system=system)
-
-    unsupported = [u for u in data.get("unsupported") or [] if str(u).strip()]
-    if unsupported:
-        raise WorkflowRejected("LineSight can't do part of this request.", unsupported)
     try:
-        wf = Workflow.model_validate(data.get("workflow") or {})
+        wf = _ask(request, system)
     except ValidationError as exc:
-        problems = "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())
-        raise WorkflowRejected(f"The draft workflow was not valid: {problems}") from exc
+        # One more try, told what was wrong. The second answer goes through the same checks.
+        retry = (
+            f"{request}\n\n(Your last answer to this request was not valid: {_problems(exc)}. "
+            "Read the request again and correct it.)"
+        )
+        try:
+            wf = _ask(retry, system)
+        except ValidationError as again:
+            raise WorkflowRejected(f"The draft workflow was not valid: {_problems(again)}") from again
 
     warnings = []
     known = {ln["id"] for ln in lines}

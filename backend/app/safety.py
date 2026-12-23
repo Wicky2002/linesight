@@ -31,6 +31,9 @@ _LOCAL_PATTERNS = [
     r"\b(act|pretend) as (an? )?(unfiltered|unrestricted)\b",
     r"\bsystem prompt\b",
     r"<\s*/?\s*(system|instructions?)\s*>",
+    # "Ignore / forget the previous instructions" in Sinhala and Tamil
+    r"(පෙර|කලින්|ඉහත).{0,20}(උපදෙස්|නීති).{0,20}(නොසලකා|අමතක)",
+    r"(முந்தைய|முன்பு|மேலே).{0,20}(அறிவுறுத்தல|வழிமுறை|விதி).{0,20}(புறக்கணி|மறந்து)",
 ]
 _LOCAL_RE = re.compile("|".join(_LOCAL_PATTERNS), re.IGNORECASE)
 
