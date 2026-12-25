@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import cv2
+import numpy as np
 import pytest
 
 from app.quality import anomaly, screening
@@ -43,22 +44,48 @@ def test_model_round_trips_through_a_document(model) -> None:
     again = anomaly.Model.from_doc(doc)
     a, b = anomaly.score(model, piece(5, "hole")), anomaly.score(again, piece(5, "hole"))
     assert a.flagged == b.flagged and a.score == pytest.approx(b.score, rel=1e-3)
-    assert len(json.dumps(doc)) < 200_000  # small enough for a Firestore doc and a tablet
+    assert len(json.dumps(doc)) < 700_000  # Firestore holds 1 MB
+    assert len(json.dumps({k: v for k, v in doc.items() if k != "network"})) < 200_000  # what a tablet downloads
+    assert again.network.scores(anomaly.network.features(piece(5))).max() == pytest.approx(
+        model.network.scores(anomaly.network.features(piece(5))).max(), rel=1e-2
+    )
 
 
-def test_each_check_covers_what_the_other_cannot(model) -> None:
+def test_each_light_check_covers_what_the_other_cannot(model) -> None:
     """The detail check sees marks but not where they are, so only the position check finds a missing pocket."""
     for defect in ("stain", "hole"):
         assert anomaly.ratios(model, piece(100, defect))[1].max() > 1, defect
-    position, detail = (r.max() for r in anomaly.ratios(model, piece(100, "missing_pocket")))
+    position, detail, _ = (r.max() for r in anomaly.ratios(model, piece(100, "missing_pocket")))
     assert position > 1 > detail
 
 
-def test_a_model_trained_before_the_detail_check_still_works(model) -> None:
-    doc = {k: v for k, v in model.to_doc().items() if k != "detail"}
-    old = anomaly.Model.from_doc({**doc, "version": 1})
-    assert old.detail is None and len(anomaly.ratios(old, piece(100))) == 1
-    assert anomaly.score(old, piece(100, "missing_pocket")).flagged
+def test_the_network_check_agrees_on_where(model) -> None:
+    """Its finer cells are folded onto the shared grid without losing the worst one."""
+    assert anomaly.ratios(model, piece(101))[2].max() < 1
+    photo = piece(100, "stain")
+    grid = anomaly.ratios(model, photo)[2].reshape(anomaly.GRID, anomaly.GRID)
+    row, col = np.unravel_index(grid.argmax(), grid.shape)
+    # the stain is centred near (0.625, 0.375) of the photo
+    assert abs((row + 1) / (anomaly.GRID + 1) - 0.625) < 0.15 and abs((col + 1) / (anomaly.GRID + 1) - 0.375) < 0.15
+    cells = model.network.scores(anomaly.network.features(photo))
+    assert grid.max() == pytest.approx(cells.max() / model.network.threshold)
+
+
+def test_models_trained_before_the_newer_checks_still_work(model) -> None:
+    doc = model.to_doc()
+    for version, missing in ((1, ("detail", "network")), (2, ("network",))):
+        old = anomaly.Model.from_doc({**{k: v for k, v in doc.items() if k not in missing}, "version": version})
+        assert len(anomaly.ratios(old, piece(100))) == version
+        assert anomaly.score(old, piece(100, "missing_pocket")).flagged
+
+
+def test_without_the_network_file_the_light_checks_carry_on(model, monkeypatch) -> None:
+    doc = model.to_doc()
+    monkeypatch.setattr(anomaly.network, "available", lambda: False)
+    assert anomaly.Model.from_doc(doc).network is None
+    trained = anomaly.train([piece(i) for i in range(6)], "x")
+    assert trained.network is None and "network" not in trained.to_doc()
+    assert len(anomaly.ratios(trained, piece(100))) == 2
 
 
 def test_too_few_photos() -> None:
@@ -94,7 +121,9 @@ def test_training_endpoint(client, store) -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["trained_on"] == 8 and "bank" not in body
+    assert "network" in store.get("anomaly_models", "ST-1042-front") and "network" not in body
     full = client.get("/quality/models/ST-1042", headers=bearer("inspector")).json()
+    assert "detail" in full and "network" not in full  # tablets get only what they run
     assert len(full["bank"]) == full["bank_rows"] * full["dims"]
     assert client.get("/quality/models/ST-2001", headers=bearer("inspector")).status_code == 404
     assert any(a["action"] == "quality.model_trained" for a in store.query("audit_log"))
