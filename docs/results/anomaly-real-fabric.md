@@ -1,59 +1,67 @@
 # Anomaly model on real fabric photos
 
-Measured 10 Dec 2026, and again 23 Dec 2026 after adding the detail check, on two public datasets of **real** fabric (not garments from our line, and not our
-camera). Each model was trained only on photos of good fabric, then tested on a fifth of the good photos it
-never saw and on every defective photo.
+Measured 10, 23 and 25 Dec 2026, as each check was added, on two public datasets of **real** fabric (not
+garments from our line, and not our camera). Each model was trained only on photos of good fabric, then tested
+on a fifth of the good photos it never saw and on every defective photo. Real sewing stitches:
+[quality-stitches.md](quality-stitches.md).
 
 ## Results at the model's own threshold
 
-"Before" is the model with only its first check (128 x 128, looks at what is where). "Now" adds the detail
-check (256 x 256, looks for small marks) beside it; a photo is flagged when either check flags it.
+- **1 check** (position, 128 x 128): what is where.
+- **2 checks** (+ detail, 256 x 256): small marks. This is what a tablet runs offline.
+- **3 checks** (+ a pretrained network, ResNet-18): this is what the server runs.
 
-| Set | Good photos (train / test) | False alarms, before → now | Defects caught, before → now | AUROC, before → now |
+A photo is flagged when any check flags it.
+
+| Set | Good photos (train / test) | False alarms: 1 → 2 → 3 checks | Defects caught: 1 → 2 → 3 checks | AUROC: 1 → 2 → 3 checks |
 |---|---|---|---|---|
-| AITEX fabric 00 | 256 / 64 | 1 → 2 of 64 | 1 → 4 of 7 | 0.97 → 0.93 |
-| AITEX fabric 01 | 256 / 64 | 0 → 2 of 64 | 1 → 9 of 12 | 0.96 → 0.99 |
-| AITEX fabric 03 | 256 / 64 | 0 → 1 of 64 | 2 → 10 of 29 | 0.64 → 0.92 |
-| AITEX fabric 04 | 256 / 64 | 0 → 3 of 64 | 0 → 4 of 9 | 0.70 → 0.94 |
-| AITEX fabric 06 | 256 / 64 | 0 → 0 of 64 | 0 → 3 of 6 | 0.77 → 0.96 |
-| MVTec AD carpet | 247 / 61 | 0 → 2 of 61 | 14 → 52 of 89 | 0.82 → 0.90 |
-| **These six together** | | **1 → 10 of 381 (2.6%)** | **18 → 82 of 152 (12% → 54%)** | |
-| AITEX fabric 02 (used for tuning) | 256 / 64 | 0 → 1 of 64 | 13 → 29 of 38 | 0.79 → 0.99 |
+| AITEX fabric 00 | 256 / 64 | 1 → 2 → 2 of 64 | 1 → 4 → 4 of 7 | 0.97 → 0.93 → 0.94 |
+| AITEX fabric 01 | 256 / 64 | 0 → 2 → 2 of 64 | 1 → 9 → 10 of 12 | 0.96 → 0.99 → 0.99 |
+| AITEX fabric 03 | 256 / 64 | 0 → 1 → 1 of 64 | 2 → 10 → 11 of 29 | 0.64 → 0.92 → 0.91 |
+| AITEX fabric 04 | 256 / 64 | 0 → 3 → 4 of 64 | 0 → 4 → 5 of 9 | 0.70 → 0.94 → 0.90 |
+| AITEX fabric 06 | 256 / 64 | 0 → 0 → 1 of 64 | 0 → 3 → 3 of 6 | 0.77 → 0.96 → 0.87 |
+| MVTec AD carpet | 247 / 61 | 0 → 2 → 2 of 61 | 14 → 52 → 83 of 89 | 0.82 → 0.90 → 0.98 |
+| **These six together** | | **1 → 10 → 12 of 381 (3.1%)** | **18 → 82 → 116 of 152 (12% → 54% → 76%)** | |
+| AITEX fabric 02 (used for tuning) | 256 / 64 | 0 → 1 → 3 of 64 | 13 → 29 → 31 of 38 | 0.79 → 0.99 → 0.98 |
 
 AUROC is the chance that a random defective photo scores higher than a random good one (0.5 = guessing,
 1.0 = perfect).
 
-The photo size, patch size and features were chosen on fabric 02 only, so its row flatters the model; quote the
-six together. One choice came later: a first run on every set showed that a threshold set by the single worst
-good photo was too cautious, so it became the level about 3% of good photos pass.
+**Nearly all of the third check's gain is on one set.** On carpet it adds 31 defects; on the five AITEX fabrics
+together it adds 3 (30 → 33 of 63) and 2 false alarms.
 
-By defect type, now:
+Photo sizes, patch sizes, features and network layers were chosen on fabric 02 only, so its row flatters the
+model; quote the six together. Two choices came after seeing other sets: the threshold became the level about 3%
+of good photos pass (the single worst good photo was too cautious), and the network check learns from at most 120
+photos, because on carpet 60 to 100 did nearly as well as 247.
+
+By defect type, 2 → 3 checks:
 
 | Set | Defect (dataset's own code or name) | Caught |
 |---|---|---|
-| AITEX fabric 00 | 002 / 022 | 3 of 3 / 1 of 4 |
-| AITEX fabric 01 | 002 / 019 / 023 / 030 / 036 | 2 of 5 / 1 of 1 / 2 of 2 / 3 of 3 / 1 of 1 |
-| AITEX fabric 02 | 002 / 006 / 019 / 023 / 030 | 0 of 1 / 7 of 7 / 16 of 23 / 2 of 3 / 4 of 4 |
-| AITEX fabric 03 | 010 / 016 / 019 / 022 / 025 / 030 | 2 of 9 / 3 of 3 / 0 of 5 / 2 of 3 / 1 of 5 / 2 of 4 |
-| AITEX fabric 04 | 006 / 019 / 029 / 030 | 1 of 1 / 3 of 5 / 0 of 1 / 0 of 2 |
-| AITEX fabric 06 | 019 / 022 | 3 of 4 / 0 of 2 |
-| MVTec carpet | color / cut / hole / metal_contamination / thread | 15 of 19 / 12 of 17 / 15 of 17 / 2 of 17 / 8 of 19 |
+| AITEX fabric 00 | 002 / 022 | 3 → 3 of 3 / 1 → 1 of 4 |
+| AITEX fabric 01 | 002 / 019 / 023 / 030 / 036 | 2 → 3 of 5 / 1 → 1 of 1 / 2 → 2 of 2 / 3 → 3 of 3 / 1 → 1 of 1 |
+| AITEX fabric 02 | 002 / 006 / 019 / 023 / 030 | 0 → 0 of 1 / 7 → 7 of 7 / 16 → 17 of 23 / 2 → 3 of 3 / 4 → 4 of 4 |
+| AITEX fabric 03 | 010 / 016 / 019 / 022 / 025 / 030 | 2 → 2 of 9 / 3 → 3 of 3 / 0 → 0 of 5 / 2 → 3 of 3 / 1 → 1 of 5 / 2 → 2 of 4 |
+| AITEX fabric 04 | 006 / 019 / 029 / 030 | 1 → 1 of 1 / 3 → 4 of 5 / 0 → 0 of 1 / 0 → 0 of 2 |
+| AITEX fabric 06 | 019 / 022 | 3 → 3 of 4 / 0 → 0 of 2 |
+| MVTec carpet | color / cut / hole / metal_contamination / thread | 15 → 18 of 19 / 12 → 17 of 17 / 15 → 17 of 17 / 2 → 14 of 17 / 8 → 17 of 19 |
 
 ## What this means
 
-- The model now catches about half the defects on fabric it was not tuned on, with a false alarm on about
-  1 good photo in 40. A false alarm costs one look by Gemini or a person.
-- It still misses nearly half, so **it cannot pass pieces on its own**, and the app doesn't let it: a piece
+- The server catches about three quarters of the defects on fabric it was not tuned on, a tablet offline about
+  half, each with a false alarm on about 1 good photo in 30 to 40. A false alarm costs one look by Gemini or a
+  person.
+- It still misses about a quarter, so **it cannot pass pieces on its own**, and the app doesn't let it: a piece
   passes on the model alone only once the model has caught at least 95% of 20 or more defects that inspectors
   confirmed. Until then Gemini checks every piece.
-- The detail check does not know where things belong. Only the first check finds a missing pocket, which is why
-  both run.
-- It needs many good photos. These models had about 250; one trained on 60 carpet photos caught only 3 of 10
-  defects in a quick check.
-- The browser gives the same answer as the server: 16 of 16 carpet photos agreed, scores within 0.004, about
-  0.13 s a photo on a laptop.
-- Still weak: metal specks on carpet and several AITEX codes with few photos. Methods that use a pretrained
-  network's features score higher on these benchmarks, at the cost of a much larger download for the tablet.
+- Each check covers something the others don't: only the position check knows where things belong, the detail
+  check finds specks a few pixels wide that the network blurs away, and the network finds cuts, threads and metal.
+- The network needs fewer photos. On carpet, in a test before the final version, 60 good photos were enough for
+  78 of 89 defects with all three checks, against 28 with two (no false alarms on 61 good photos either way).
+- For the two light checks the browser gives the same answer as the server: 16 of 16 carpet photos agreed, scores
+  within 0.004, about 0.13 s a photo on a laptop.
+- Still weak: several AITEX codes with few photos.
 - Do not quote the synthetic numbers in [anomaly.md](anomaly.md) as accuracy. Quote these, and say they
   are public fabric datasets, not our line.
 

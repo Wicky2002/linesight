@@ -142,6 +142,7 @@ One per style and view (`<style_id>:<view>`). Trained from good photos only (`PO
 | bank | number[] | the coreset of normalised patch features, flat (Firestore has no nested arrays) |
 | dims, mean, std, threshold, patch, stride, size | number(s) | how to rebuild the features; threshold = 1.25 × the worst held-out good score |
 | detail | map \| missing | the sharper second check: its own bank, mean, std, threshold, size, patch, stride, block. Missing on models trained before 23 Dec 2026, which still work |
+| network | map \| missing | the server-only third check: `features` (which network file), mean, std, directions and bank as base64 half-precision text, dims, threshold. Not sent to tablets; missing on older models, which still work |
 | trained_on, created_at, by | | |
 
 ### batches (#9)
