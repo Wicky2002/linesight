@@ -5,20 +5,38 @@ doi:10.17632/6tdthsjgfc.1, CC BY-NC 4.0): 224 x 224 photos of real stitches sewn
 "normal" plus ten defect classes per fabric. We used two fabrics, cotton and denim (poly thread). The
 images are not in this repo.
 
-## Small anomaly model (offline, no Gemini)
+## Small anomaly model (no Gemini)
 
 Trained only on good stitches of one fabric (same split as `train_anomaly.py`), scored on the held-out
 good photos and on every defective photo of that fabric. `backend/scripts/eval_anomaly_thresholds.py`.
-Measured before the detail check was added ([anomaly-real-fabric.md](anomaly-real-fabric.md)); not repeated since.
+Measured again 25 Dec 2026 with the newer checks ([what each one is](anomaly-real-fabric.md)). Nothing in them was
+tuned on stitches.
 
-| Fabric | Separation (AUROC) | Caught at the app's threshold | False alarms | Caught if 5% false alarms allowed |
+| At the app's threshold | Cotton caught | Denim caught | Both | False alarms |
 |---|---:|---:|---:|---:|
-| Cotton | 0.950 | 440 of 1174 (37%) | 0 of 44 | 975 of 1174 (83%), 3 of 44 false |
-| Denim | 0.983 | 446 of 1078 (41%) | 0 of 40 | 992 of 1078 (92%), 2 of 40 false |
+| 1 check (10 Dec) | 440 of 1174 | 446 of 1078 | 39% | 0 of 84 |
+| 2 checks (a tablet, offline) | 792 of 1174 | 701 of 1078 | 66% | 0 of 84 |
+| 3 checks (the server) | 857 of 1174 | 739 of 1078 | **71%** | 1 of 84 |
 
-On stitches the small model separates good from bad far better than on fabric weave
-([anomaly-real-fabric.md](anomaly-real-fabric.md): 0.64-0.82 for the same version). Its built-in 25% margin keeps false alarms
-at zero but lets most defects through; a tighter threshold catches 83-92%.
+AUROC, 1 → 2 → 3 checks: cotton 0.950 → 0.950 → 0.952, denim 0.983 → 0.966 → 0.954.
+
+**The third check adds little here.** With 5% false alarms allowed, two checks and three catch the same
+(1859 and 1851 of 2252): in these close-ups a fault is a small change in the thread, which the light checks see.
+
+| Defect, 3 checks | Cotton | Denim |
+|---|---:|---:|
+| Pinched fabric | 108 of 108 | 106 of 106 |
+| Needle mark | 108 of 108 | 107 of 115 |
+| Puckering | 89 of 104 | 100 of 102 |
+| Stain and damage | 101 of 108 | 80 of 100 |
+| Overlapped stitch | 120 of 120 | 63 of 101 |
+| Broken stitch | 102 of 112 | 64 of 107 |
+| Thread sagging | 83 of 108 | 51 of 108 |
+| Bobbin thread pulling up | 23 of 144 | 115 of 116 |
+| Crooked seam | 87 of 118 | 28 of 117 |
+| Skipped stitch | 36 of 144 | 25 of 106 |
+
+Skipped stitches are the weak spot: the thread looks normal, there is just less of it.
 
 ## Gemini quality check (golden sample vs piece)
 
@@ -55,9 +73,7 @@ One further photo got no answer (Gemini 504 timeout) and is left out. Median 26 
 - The small model, once trained on ~100 good photos of a style, is the stronger detector on stitches;
   Gemini is better at saying *what* the defect is, where, and which operation caused it, and needs no
   training for a new style.
-- So both stay in the pipeline: the small model screens every piece, Gemini explains and boxes what it
-  flags. The tighter threshold (about 5% false alarms) is worth considering once a line has enough good
-  photos; false alarms only cost a person a second look.
+- So both stay in the pipeline: the small model screens every piece, Gemini explains and boxes what it flags.
 
 ## Reproduce
 

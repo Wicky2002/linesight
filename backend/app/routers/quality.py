@@ -264,7 +264,7 @@ def quality_scores(store: StoreDep, user: AnyRole, style_id: str | None = None) 
 
 
 def _summary(doc: Doc) -> Doc:
-    return {k: v for k, v in doc.items() if k not in ("bank", "mean", "std", "detail")}
+    return {k: v for k, v in doc.items() if k not in ("bank", "mean", "std", "detail", "network")}
 
 
 @router.post("/models")
@@ -316,7 +316,7 @@ def get_model(style_id: str, store: StoreDep, user: AnyRole, view: str = "front"
     doc = store.get("anomaly_models", screening.model_id(style_id, view))
     if not doc:
         raise HTTPException(404, detail={"message": f"No anomaly model for {style_id} ({view}) yet"})
-    return doc
+    return {k: v for k, v in doc.items() if k != "network"}  # runs on the server only: spare tablets the download
 
 
 class OfflineResult(BaseModel):

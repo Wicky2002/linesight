@@ -4,7 +4,7 @@
 
 Prints AUROC and, at two thresholds (the model's own, and the one
 that allows 5% false alarms), how many good pieces are flagged and how many defective ones are caught:
-for the position check alone (the whole model before the detail check existed), the detail check, and both.
+for the two light checks together (what a tablet runs), the network check, and all three (what the server runs).
 """
 
 import sys
@@ -29,9 +29,9 @@ def auroc(neg: list[float], pos: list[float]) -> float:
 
 
 def _worst(model: anomaly.Model, image: np.ndarray) -> tuple[float, float, float]:
-    """The photo's score as a share of the threshold: position check, detail check, both together."""
-    position, detail = (float(r.max()) for r in anomaly.ratios(model, image))
-    return position, detail, max(position, detail)
+    """The photo's score as a share of the threshold: light checks, network check, all together."""
+    position, detail, net = (float(r.max()) for r in anomaly.ratios(model, image))
+    return max(position, detail), net, max(position, detail, net)
 
 
 def main() -> None:
@@ -42,7 +42,7 @@ def main() -> None:
         model = anomaly.train([good[i] for i in order[n_test:]], folder, "fabric")
         good_scores = [_worst(model, good[i]) for i in order[:n_test]]
         bad_scores = {k: [_worst(model, im) for im in v] for k, v in bad.items()}
-        for col, label in enumerate(("position check only", "detail check only", "both checks")):
+        for col, label in enumerate(("two light checks", "network check only", "all three checks")):
             neg = [s[col] for s in good_scores]
             pos = [s[col] for v in bad_scores.values() for s in v]
             print(f"== {folder}, {label}: AUROC {auroc(neg, pos):.3f}  (good {len(neg)}, bad {len(pos)})")

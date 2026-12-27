@@ -12,6 +12,6 @@ Trained on 48 good photos; tested on 12 held-out good photos and 45 defective on
 | hole | 15 | 15 | 100% |
 | missing_pocket | 15 | 15 | 100% |
 
-Threshold 0.801; memory bank 1200 patches; model size 182 KB.
+Threshold 0.801; memory bank 1200 patches; model size 448 KB.
 
 Re-run with real photos: `python scripts/train_anomaly.py <folder>` (see the script for the layout).

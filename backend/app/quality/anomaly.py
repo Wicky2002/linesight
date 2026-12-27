@@ -17,19 +17,27 @@ lightest small block of each patch added and no position. It finds small marks, 
 vanish at SIZE; the first check finds things in the wrong place. A piece is flagged when either one
 passes its own threshold. Models trained before it existed have no `detail` and still work.
 
-PatchCore normally uses a pretrained CNN's features; these hand-made features need no download
-and run the same way in the browser (frontend/src/modules/anomaly.ts), so a tablet can screen
-pieces with no network. features() here and there must stay identical.
+These hand-made features need no download and run the same way in the browser
+(frontend/src/modules/anomaly.ts), so a tablet can screen pieces with no network. features() here and there
+must stay identical.
+
+A third check runs on the server only (Network): the same idea on a pretrained network's features, as in the
+PatchCore paper. It finds cuts, threads and metal the light features miss, and needs fewer photos; they find
+tiny specks it blurs away. Tablets never download it, and models without it still work.
 """
 
 from __future__ import annotations
 
+import base64
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import cv2
 import numpy as np
+
+from app.quality import network
 
 SIZE = 128
 PATCH = 16
@@ -39,16 +47,19 @@ POSITION_WEIGHT = 2.0  # tuned on tests/synthetic_pieces.py: lower misses a miss
 MAX_BANK = 1200
 MIN_TRAIN = 5
 FEATURE_NAMES = ("r", "g", "b", "sd_r", "sd_g", "sd_b", "edge_x", "edge_y", "row", "col")
-VERSION = 2
+VERSION = 3
 
 DETAIL_SIZE = 256
 DETAIL_PATCH = 32  # same share of the photo as PATCH in SIZE, so both checks share one GRID
 DETAIL_STRIDE = 16
 DETAIL_BLOCK = 4
 DETAIL_NAMES = ("r", "g", "b", "sd_r", "sd_g", "sd_b", "edge_x", "edge_y", "darkest", "lightest")
-DETAIL_FOLDS = 4
-DETAIL_FALSE_ALARMS = 0.03
+FOLDS = 4
+FALSE_ALARMS = 0.03
 MAX_FIT = 40_000  # patches the coreset picks from; more only makes training slower
+
+NETWORK_PHOTOS = 120  # enough to learn from, and it keeps training inside the live server's time and memory
+NETWORK_DIMS = 64  # the strongest directions of the network's 384 numbers, so a model fits in the database
 
 
 def prepare(image_bgr: np.ndarray, size: int = SIZE) -> np.ndarray:
@@ -126,6 +137,36 @@ def _coreset(z: np.ndarray, n: int, seed: int = 0) -> np.ndarray:
     return z[chosen]
 
 
+def _coreset_wide(z: np.ndarray, n: int, seed: int = 0) -> np.ndarray:
+    """The same for the network's wide rows, about 7 times faster: distances on 32 random mixes of the columns,
+    as |a-b|^2 = a^2 + b^2 - 2ab. The rounding differs, so the two light checks keep the version above."""
+    if len(z) <= n:
+        return z
+    rng = np.random.default_rng(seed)
+    m = z @ rng.normal(size=(z.shape[1], 32)).astype(np.float32)
+    square = (m * m).sum(1)
+    chosen = [int(rng.integers(len(z)))]
+    dist = square + square[chosen[0]] - 2 * (m @ m[chosen[0]])
+    for _ in range(n - 1):
+        i = int(np.argmax(dist))
+        chosen.append(i)
+        dist = np.minimum(dist, square + square[i] - 2 * (m @ m[i]))
+    return z[chosen]
+
+
+def _threshold(order: np.ndarray, fit: Callable[[np.ndarray], Any], feats: list[np.ndarray]) -> float:
+    """Every good photo is held out once, so the threshold rests on all of them, not on a fifth.
+
+    Not the worst photo, which one odd piece would set for all, but the level about 3 good pieces in 100 pass: a
+    flagged piece only goes on to Gemini or a person, a missed defect goes to the buyer. Few photos show little
+    of what is normal, so they get a wider margin: 25% up to 20 photos, 10% at 50."""
+    held = []
+    for k in range(FOLDS):
+        fold = fit(np.concatenate([order[j::FOLDS] for j in range(FOLDS) if j != k]))
+        held += [float(fold.scores(feats[i]).max()) for i in order[k::FOLDS]]
+    return float(np.quantile(held, 1 - FALSE_ALARMS)) * (1 + min(0.25, 5 / len(held)))
+
+
 def _patch_scores(z: np.ndarray, bank: np.ndarray) -> np.ndarray:
     # ||a-b||^2 = a^2 + b^2 - 2ab, in one matrix product
     d2 = (z**2).sum(1)[:, None] + (bank**2).sum(1)[None, :] - 2 * z @ bank.T
@@ -175,20 +216,76 @@ def _train_detail(images_bgr: list[np.ndarray], order: np.ndarray, seed: int) ->
             z = z[np.random.default_rng(seed).choice(len(z), MAX_FIT, replace=False)]
         return Detail(mean, std, _coreset(z, MAX_BANK, seed), 0.0)
 
-    # Every good photo is held out once, so the threshold rests on all of them, not on a fifth.
-    held = []
-    for k in range(DETAIL_FOLDS):
-        out, rest = (
-            order[k::DETAIL_FOLDS],
-            np.concatenate([order[j::DETAIL_FOLDS] for j in range(DETAIL_FOLDS) if j != k]),
-        )
-        fold = fit(rest)
-        held += [float(fold.scores(feats[i]).max()) for i in out]
     final = fit(order)
-    # Not the worst photo, which one odd piece would set for all, but the level about 3 good pieces in 100
-    # pass: a flagged piece only goes on to Gemini or a person, a missed defect goes to the buyer.
-    # Few photos show little of what is normal, so they get a wider margin: 25% up to 20 photos, 10% at 50.
-    final.threshold = float(np.quantile(held, 1 - DETAIL_FALSE_ALARMS)) * (1 + min(0.25, 5 / len(held)))
+    final.threshold = _threshold(order, fit, feats)
+    return final
+
+
+def _pack(a: np.ndarray) -> str:
+    """Half-precision numbers as text: one short field, where a list would be 100,000 index entries in Firestore."""
+    return base64.b64encode(a.astype("<f2").tobytes()).decode()
+
+
+def _unpack(text: str, columns: int) -> np.ndarray:
+    return np.frombuffer(base64.b64decode(text), "<f2").astype(np.float32).reshape(-1, columns)
+
+
+@dataclass
+class Network:
+    """The server's check: normal patches as a pretrained network sees them, with its own threshold."""
+
+    mean: np.ndarray
+    std: np.ndarray
+    directions: np.ndarray  # (network.DIMS, NETWORK_DIMS)
+    bank: np.ndarray
+    threshold: float
+
+    def scores(self, feats: np.ndarray) -> np.ndarray:
+        return _patch_scores(((feats - self.mean) / self.std) @ self.directions, self.bank)
+
+    def on_grid(self, feats: np.ndarray) -> np.ndarray:
+        """Scores on the other checks' GRID: each of its patches takes the worst of the cells it covers."""
+        cells = self.scores(feats).reshape(network.CELLS, network.CELLS)
+        side, step = network.CELLS * PATCH // SIZE, network.CELLS * STRIDE // SIZE
+        return np.lib.stride_tricks.sliding_window_view(cells, (side, side))[::step, ::step].max((2, 3)).ravel()
+
+    def to_doc(self) -> dict[str, Any]:
+        return {
+            "features": network.WEIGHTS.stem,
+            "mean": _pack(self.mean),
+            "std": _pack(self.std),
+            "directions": _pack(self.directions),
+            "bank": _pack(self.bank),
+            "dims": NETWORK_DIMS,
+            "threshold": round(self.threshold, 4),
+        }
+
+    @classmethod
+    def from_doc(cls, doc: dict[str, Any]) -> Network | None:
+        if doc["features"] != network.WEIGHTS.stem or not network.available():
+            return None  # scores from another network would mean nothing
+        dims = int(doc["dims"])
+        mean, std = (_unpack(doc[k], network.DIMS)[0] for k in ("mean", "std"))
+        return cls(mean, std, _unpack(doc["directions"], dims), _unpack(doc["bank"], dims), float(doc["threshold"]))
+
+
+def _train_network(images_bgr: list[np.ndarray], order: np.ndarray, seed: int) -> Network | None:
+    if not network.available():
+        return None
+    feats = [network.features(images_bgr[i]).astype(np.float16) for i in order[:NETWORK_PHOTOS]]
+    order = np.arange(len(feats))
+
+    def fit(idx: np.ndarray) -> Network:
+        rng = np.random.default_rng(seed)
+        share = min(network.CELLS**2, MAX_FIT // len(idx))  # patches from each photo
+        stacked = np.vstack([feats[i][rng.permutation(network.CELLS**2)[:share]] for i in idx]).astype(np.float32)
+        mean, std = stacked.mean(0), stacked.std(0) + 1e-3
+        z = (stacked - mean) / std
+        strongest = np.linalg.eigh(z.T @ z)[1][:, ::-1][:, :NETWORK_DIMS]
+        return Network(mean, std, strongest, _coreset_wide(z @ strongest, MAX_BANK, seed), 0.0)
+
+    final = fit(order)
+    final.threshold = _threshold(order, fit, feats)
     return final
 
 
@@ -203,6 +300,7 @@ class Model:
     trained_on: int
     held_out_scores: list[float]
     detail: Detail | None = None
+    network: Network | None = None
 
     def to_doc(self) -> dict[str, Any]:
         doc = {
@@ -225,6 +323,8 @@ class Model:
         }
         if self.detail:
             doc["detail"] = self.detail.to_doc()
+        if self.network:
+            doc["network"] = self.network.to_doc()
         return doc
 
     @classmethod
@@ -240,6 +340,7 @@ class Model:
             trained_on=int(doc["trained_on"]),
             held_out_scores=list(doc.get("held_out_scores") or []),
             detail=Detail.from_doc(doc["detail"]) if doc.get("detail") else None,
+            network=Network.from_doc(doc["network"]) if doc.get("network") else None,
         )
 
 
@@ -264,7 +365,8 @@ def train(images_bgr: list[np.ndarray], style_id: str, view: str = "front", seed
     threshold = max(held) * (1.25 if len(held) > 1 else 1.5)
     mean, std, bank = build(order)  # final model sees every good photo
     detail = _train_detail(images_bgr, order, seed)
-    return Model(style_id, view, mean, std, bank, threshold, len(images_bgr), held, detail)
+    net = _train_network(images_bgr, order, seed)
+    return Model(style_id, view, mean, std, bank, threshold, len(images_bgr), held, detail, net)
 
 
 @dataclass
@@ -288,12 +390,14 @@ class Result:
 
 
 def ratios(model: Model, image_bgr: np.ndarray) -> list[np.ndarray]:
-    """Patch score / threshold for each check the model has: position first, then detail."""
+    """Patch score / threshold for each check the model has: position, detail, network."""
     z = _normalise(features(prepare(image_bgr)), model.mean, model.std)
     out = [_patch_scores(z, model.bank) / model.threshold]
     if model.detail:
         sharp = model.detail.scores(detail_features(prepare(image_bgr, DETAIL_SIZE)))
         out.append(sharp / model.detail.threshold)
+    if model.network:
+        out.append(model.network.on_grid(network.features(image_bgr)) / model.network.threshold)
     return out
 
 
