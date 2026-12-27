@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError
 
-from app import audit, safety
+from app import audit, gemini, safety
 from app.agents import runtime
 from app.alerts.schedule import run_due
 from app.auth import Managers, User, bearer_scheme, current_user, require
@@ -84,7 +84,7 @@ def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
             action="workflow.rejected",
             target="workflows",
             details={"request": body.request, "reason": str(exc), "unsupported": exc.unsupported},
-            model=settings.gemini_model,
+            model=gemini.last_model_used or settings.gemini_model,
             by=user.uid,
         )
         raise HTTPException(422, detail={"message": str(exc), "unsupported": exc.unsupported}) from exc
@@ -110,7 +110,7 @@ def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
         action="workflow.drafted",
         target=doc["id"],
         details={"request": body.request, "screened_by": screen.source},
-        model=settings.gemini_model,
+        model=gemini.last_model_used or settings.gemini_model,
         by=user.uid,
     )
     return doc

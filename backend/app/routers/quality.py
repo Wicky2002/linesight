@@ -110,7 +110,7 @@ async def quality_check(
             "line_id": line_id,
             "reasons": result.reasons,
         },
-        model=settings.gemini_model if extra.get("gemini") else None,
+        model=result.model,
         confidence=result.confidence,
         by=user.uid,
     )

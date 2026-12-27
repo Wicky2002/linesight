@@ -1,6 +1,11 @@
 """Inline quality check: decision rules, the blur gate and the endpoint (Gemini faked)."""
 
+import dataclasses
+import json
+from types import SimpleNamespace
+
 import cv2
+import httpx
 import numpy as np
 import pytest
 
@@ -109,11 +114,34 @@ def test_endpoint_saves_inspection_and_audit(client, fake_gemini, store) -> None
     assert listed[0]["id"] == body["id"]
 
 
-def test_blurry_photo_skips_gemini(client, fake_gemini) -> None:
+def test_audit_names_the_model_that_answered(client, monkeypatch, store) -> None:
+    """The main model times out and the backup answers: the check works and the log says which one it was."""
+
+    class Models:
+        def generate_content(self, *, model, contents, config):
+            if model == "gemini-main":
+                raise httpx.ReadTimeout("The read operation timed out")
+            return SimpleNamespace(text=json.dumps(_answer(defects=[_defect()])))
+
+    fast = dataclasses.replace(gemini.settings, gemini_model="gemini-main", gemini_fallback_model="gemini-backup")
+    monkeypatch.setattr(gemini, "settings", fast)
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=Models()))
+    monkeypatch.setattr(gemini, "last_model_used", None)
+
+    r = _post(client, _png(True))
+    assert r.status_code == 200, r.text
+    assert "model" not in r.json()
+    entry = next(a for a in store.query("audit_log") if a["target"] == r.json()["id"])
+    assert entry["model"] == "gemini-backup"
+
+
+def test_blurry_photo_skips_gemini(client, fake_gemini, store) -> None:
     r = _post(client, _png(False))
     assert r.status_code == 200
     assert r.json()["result"] == "check_by_hand"
     assert fake_gemini.calls == 0
+    entry = next(a for a in store.query("audit_log") if a["target"] == r.json()["id"])
+    assert entry["model"] is None
 
 
 def test_endpoint_validates_inputs(client, fake_gemini) -> None:
