@@ -15,6 +15,8 @@
 
 `python backend/scripts/seed.py` writes one style (`ST-1042`, men's polo), two lines (`L1`, `L2`), six users and **yesterday's** production. Run it again each day so "yesterday" has data. It overwrites the same IDs and deletes nothing. `--dry-run` prints counts only.
 
+`python backend/scripts/demo_seam.py` adds one more style, `ST-3001` (a denim seam close-up), with its operation `op-31` and a trained anomaly model. It is separate from the seed, needs the StitchingNet photos to train, and has no size chart, so final measurement refuses it.
+
 Yesterday in the seed: Line 1 has 36 inspections with 3 fails, so its defect rate goes above 3% mid-morning. Line 2 has 1 fail late in the day and stays under 3%. Batch `B-102` fails final measurement. There is one pending approval to hold it.
 
 ## Collections
