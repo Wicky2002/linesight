@@ -17,7 +17,8 @@ WHAT="${1:-all}"
 secret_flag() {  # --set-secrets for each secret that exists in Secret Manager
   local pairs=() name env
   for pair in "GEMINI_API_KEY=gemini-api-key" "SCHEDULER_TOKEN=scheduler-token" \
-              "SMTP_PASSWORD=smtp-password" "GOOGLE_CHAT_WEBHOOK_URL=google-chat-webhook"; do
+              "SMTP_PASSWORD=smtp-password" "GOOGLE_CHAT_WEBHOOK_URL=google-chat-webhook" \
+              "ROAR_API_KEY=roar-api-key"; do
     env="${pair%%=*}"; name="${pair#*=}"
     if gcloud secrets describe "$name" --project "$PROJECT_ID" >/dev/null 2>&1; then
       pairs+=("$env=$name:latest")

@@ -77,6 +77,7 @@ def _patch_settings(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> Non
         "gemini_model": "gemini-main",
         "gemini_fallback_model": "gemini-fallback",
         "gemini_force_ipv4": False,
+        "roar_api_key": "",
     }
     data.update(overrides)
     monkeypatch.setattr(gemini, "settings", Settings(**data))
