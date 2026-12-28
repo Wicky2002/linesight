@@ -50,6 +50,8 @@ class QualityResult(BaseModel):
     reasons: list[str] = Field(default_factory=list, description="Why a person should look, if they should")
     notes: str = ""
     image_quality: dict[str, Any] = Field(default_factory=dict)
+    # Gemini model that answered, for the audit log; None if Gemini was not asked. Not part of the saved result.
+    model: str | None = Field(None, exclude=True)
 
 
 def schema(operation_ids: list[str]) -> dict:
@@ -189,7 +191,9 @@ def check_piece(
         system=SYSTEM.format(checklist=checklist, operations=ops_text),
         model=settings.quality_model or None,
     )
-    return interpret(data, quality, {o["id"] for o in operations})
+    result = interpret(data, quality, {o["id"] for o in operations})
+    result.model = gemini.last_model_used or settings.quality_model or settings.gemini_model
+    return result
 
 
 def interpret(data: dict[str, Any], quality: dict[str, Any], operation_ids: set[str]) -> QualityResult:

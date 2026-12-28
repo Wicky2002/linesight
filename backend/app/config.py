@@ -33,7 +33,7 @@ def _float(name: str, default: float, low: float, high: float) -> float:
 class Settings:
     gemini_api_key: str | None = field(default_factory=lambda: os.getenv("GEMINI_API_KEY"))
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
-    # Used once when the main model still returns 429/503 after retries. Empty = no fallback.
+    # Used once when the main model is too slow or still returns 429/503 after retries. Empty = no fallback.
     gemini_fallback_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
     )
