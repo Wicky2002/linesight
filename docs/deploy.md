@@ -86,6 +86,7 @@ The script deploys:
 
 ```bash
 curl https://your-project-id.web.app/api/health      # {"status":"ok",...} through Hosting
+python backend/scripts/check_live.py https://your-project-id.web.app   # page, API and sign-in protection; read-only
 python backend/scripts/smoke_api.py                    # signed-in calls, see the script's help
 ```
 
