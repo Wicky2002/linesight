@@ -148,6 +148,22 @@ VITE_API_BASE=https://linesight-api-xxxxxxxx.a.run.app
 The browser then calls Cloud Run directly (up to its 300 s timeout). `CORS_ORIGINS` already allows the
 Hosting domains. `.env.production` is not in git, so each person who deploys the web app sets it.
 
+### Second route to Gemini (Roar AI, off by default)
+When Google answers "busy" (429/503) or takes over 20 s, quality checks, garment measurement and workflow
+drafts can ask the **same Gemini model** again through Roar AI before using the smaller fallback model.
+The prompt and photos then pass through Roar AI, and each call uses its credits. The audit log shows
+`gemini-3.8-flash (Roar AI)` for those answers. Time study, the agents and explanations don't use it.
+
+To turn it on, store a Roar AI key (AI calls only, with a spending limit) and point the service at it:
+```bash
+gcloud secrets create roar-api-key --data-file=-     # paste the key, Enter, Ctrl+D (Ctrl+Z, Enter on Windows)
+gcloud run services update linesight-api --region asia-south1 --update-secrets ROAR_API_KEY=roar-api-key:latest
+```
+To turn it off again:
+```bash
+gcloud run services update linesight-api --region asia-south1 --remove-secrets ROAR_API_KEY
+```
+
 ### Local vs live sign-in
 - `AUTH_MODE=dev` (backend) and `VITE_DEMO_LOGIN=true` (frontend) are for **local** `.env` files only.
   They let anyone pick a role without a password.

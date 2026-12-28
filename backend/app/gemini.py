@@ -3,22 +3,31 @@
 Tests replace `generate_json` with a fake, so nothing here runs without a key.
 When the main model is too slow, or still busy (429/503) after a few retries, we try
 `GEMINI_FALLBACK_MODEL` once and record which model answered in `last_model_used`.
+With `ROAR_API_KEY` set, the main model is first asked again through Roar AI (see app/roar.py).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from functools import lru_cache
 from typing import Any
 
+from app import roar
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 # Time limits for `generate_json`, where a person is waiting for the answer. The main model gets the
 # first part; the fallback gets whatever is left of the total. Retries and their waits count too.
 MAIN_LIMIT_S = 30.0
 TOTAL_LIMIT_S = 55.0
+# With the Roar AI route on, three tries share the same total: Google until 20 s, Roar AI until 45 s,
+# then the fallback model.
+MAIN_LIMIT_WITH_ROAR_S = 20.0
+ROAR_LIMIT_S = 45.0
 # Gemini rejects a deadline shorter than this.
 MIN_CALL_S = 10.0
 # Waits between tries while a model is busy: 5 tries at most.
@@ -155,7 +164,7 @@ def is_timeout_error(exc: BaseException) -> bool:
     )
 
 
-def _call(client: Any, model: str, contents: list[Any], config: Any, deadline: float) -> Any:
+def _call(client: Any, model: str, contents: list[Any], config: Any, deadline: float, retry_busy: bool = True) -> Any:
     """Call one model, retrying while it is busy, and stop by `deadline` (time.monotonic).
 
     A timeout is not retried. SDK retries are off here: they would restart the time limit each time.
@@ -170,7 +179,8 @@ def _call(client: Any, model: str, contents: list[Any], config: Any, deadline: f
                 model=model, contents=contents, config=config.model_copy(update={"http_options": http_options})
             )
         except Exception as exc:
-            retry = not is_timeout_error(exc) and (is_busy_error(exc) or _is_a(exc, "ConnectError"))
+            busy = is_busy_error(exc) and retry_busy
+            retry = not is_timeout_error(exc) and (busy or _is_a(exc, "ConnectError"))
             if not retry or wait is None or deadline - time.monotonic() - wait < MIN_CALL_S:
                 raise
         time.sleep(wait)
@@ -192,8 +202,9 @@ def generate_json(
     """Call Gemini with a JSON schema and return the parsed object.
 
     If the main model times out, or is still busy (429/503) after retries, `GEMINI_FALLBACK_MODEL`
-    is tried once (when set). Both together stay within about `TOTAL_LIMIT_S`.
-    `last_model_used` is the model that actually answered.
+    is tried once (when set). With `ROAR_API_KEY` set, a busy or slow main model is first asked once
+    more through Roar AI, without the retries. All of it stays within about `TOTAL_LIMIT_S`.
+    `last_model_used` is the model that actually answered, and says so if it came through Roar AI.
     """
     global last_model_used
     from google.genai import types
@@ -208,17 +219,32 @@ def generate_json(
     client = _client()
     fallback = settings.gemini_fallback_model
     has_fallback = bool(fallback) and fallback != primary
+    has_roar = bool(settings.roar_api_key)
     started = time.monotonic()
 
     try:
-        main_limit = MAIN_LIMIT_S if has_fallback else TOTAL_LIMIT_S
-        response = _call(client, primary, contents, config, started + main_limit)
+        if has_roar:
+            main_limit = MAIN_LIMIT_WITH_ROAR_S
+        else:
+            main_limit = MAIN_LIMIT_S if has_fallback else TOTAL_LIMIT_S
+        response = _call(client, primary, contents, config, started + main_limit, retry_busy=not has_roar)
         last_model_used = primary
         return _parse_json_response(response)
     except GeminiError:
         raise
     except Exception as primary_exc:
-        if not has_fallback or not (is_busy_error(primary_exc) or is_timeout_error(primary_exc)):
+        slow_or_busy = is_busy_error(primary_exc) or is_timeout_error(primary_exc)
+        if has_roar and slow_or_busy:
+            deadline = started + (ROAR_LIMIT_S if has_fallback else TOTAL_LIMIT_S)
+            try:
+                data = roar.generate_json(
+                    primary, contents, schema, system, max(deadline - time.monotonic(), MIN_CALL_S)
+                )
+                last_model_used = f"{primary} (Roar AI)"
+                return data
+            except roar.RoarError as roar_exc:
+                log.warning("Second route to %s failed: %s", primary, roar_exc)
+        if not has_fallback or not slow_or_busy:
             raise GeminiError(f"Gemini call failed: {primary_exc}") from primary_exc
         try:
             response = _call(client, fallback, contents, config, started + TOTAL_LIMIT_S)

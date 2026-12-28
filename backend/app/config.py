@@ -10,6 +10,8 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(_BACKEND_DIR / ".env")
 load_dotenv(_BACKEND_DIR.parent / ".env")
 
+ROAR_BASE_URL = "https://api.roar-ai.com/v1"
+
 
 def _csv(name: str, default: str) -> list[str]:
     return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
@@ -37,6 +39,9 @@ class Settings:
     gemini_fallback_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
     )
+    # Second route to the main model, through Roar AI, for when Google is busy or slow. Empty key = off.
+    roar_api_key: str = field(default_factory=lambda: os.getenv("ROAR_API_KEY", "").strip())
+    roar_base_url: str = field(default_factory=lambda: os.getenv("ROAR_BASE_URL", "").strip() or ROAR_BASE_URL)
     # Model for the photo quality check; empty = GEMINI_MODEL. Fine stitch faults need a stronger vision model.
     quality_model: str = field(default_factory=lambda: os.getenv("QUALITY_MODEL", ""))
     # Talk to Gemini over IPv4 only (fixes multi-minute hangs on networks with broken IPv6).
