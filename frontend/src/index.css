@@ -41,7 +41,7 @@
   --area-opacity: 0.1;
   --radius: 8px;
   --sidebar: #ffffff;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Nirmala UI', 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text);
@@ -351,6 +351,9 @@ tr.row-excluded td:last-child { text-decoration: none; }
 .btn-small { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
 .review-bar { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.6rem; }
 .review-bar select { width: auto; }
+.operator-note { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.6rem; }
+.operator-note [aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.operator-note-text { font-size: 1.2rem; line-height: 1.7; margin: 0.6rem 0 0.25rem; }
 
 /* ---------- File drop zone ---------- */
 .file-field { display: grid; gap: 0.35rem; }
