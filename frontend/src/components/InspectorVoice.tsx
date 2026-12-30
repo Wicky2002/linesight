@@ -1,4 +1,5 @@
 /** Hands-free inspection card: Gemini Live, or the browser's own dictation / typing as a fallback. */
+import { dateLocale, useTr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/client'
 import { Card, ErrorNote } from './ui'
@@ -15,6 +16,7 @@ function speechRecognition(): (new () => Recognition) | null {
 }
 
 export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: string; lineId: string; ops: Operation[]; onSaved: () => void }) {
+  const tr = useTr()
   const lineName = useLineName()
   const [text, setText] = useState('')
   const [log, setLog] = useState<string[]>([])
@@ -30,7 +32,7 @@ export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: str
     const spoken = parseSpoken(said, ops)
     try {
       const ins = await recordSpoken({ styleId, lineId, spoken, source, note: said })
-      setLog((l) => [`${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${describe(spoken)} → ${ins.result}`, ...l].slice(0, 6))
+      setLog((l) => [`${new Date().toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })} · ${describe(spoken)} → ${ins.result}`, ...l].slice(0, 6))
       setText('')
       onSaved()
     } catch (e) {
@@ -51,14 +53,14 @@ export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: str
   }
 
   return (
-    <Card title="Hands-free inspection">
-      <p className="card-sub">Hold the garment and say the result: "pass", or "minor stain, left pocket". Each one is saved for {lineName(lineId)}.</p>
+    <Card title={tr('Hands-free inspection')}>
+      <p className="card-sub">{tr('Hold the garment and say the result: "pass", or "minor stain, left pocket". Each one is saved for {x}.', { x: lineName(lineId) })}</p>
       <LiveVoice
         tokenPath="/quality/live-token"
         instruction={() => inspectInstruction(ctx.current.ops)}
         tools={INSPECT_TOOLS}
-        label="Inspect by voice (Gemini Live)"
-        greeting='Listening. Say "pass" or name the defect.'
+        label={tr('Inspect by voice (Gemini Live)')}
+        greeting={tr('Listening. Say "pass" or name the defect.')}
         onCall={async (name, args) => {
           const spoken = fromCall(name, args, ctx.current.ops)
           if (spoken.result === 'unknown') return { ok: false, text: spoken.reason }
@@ -75,19 +77,17 @@ export function InspectorVoice({ styleId, lineId, ops, onSaved }: { styleId: str
         }}
       >
         <label>
-          <span className="field-label">Or say it with this device's dictation, or type it</span>
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="minor stain, left pocket" />
+          <span className="field-label">{tr("Or say it with this device's dictation, or type it")}</span>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('minor stain, left pocket')} />
         </label>
         {speechRecognition() && (
           <button type="button" className="btn" onClick={dictate} disabled={hearing}>
-            {hearing ? 'Listening…' : 'Dictate'}
+            {hearing ? tr('Listening…') : tr('Dictate')}
           </button>
         )}
-        <button className="btn btn-primary" disabled={!text.trim()}>
-          Save
-        </button>
+        <button className="btn btn-primary" disabled={!text.trim()}>{tr('Save')}</button>
       </form>
-      {text.trim() && <p className="muted small">Will save: {describe(parseSpoken(text, ops))}</p>}
+      {text.trim() && <p className="muted small">{tr('Will save: {x}', { x: describe(parseSpoken(text, ops)) })}</p>}
       {log.length > 0 && (
         <ul className="voice-log small">
           {log.map((l, i) => (

@@ -1,9 +1,11 @@
+import { dateLocale, useTr } from '../i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, PageHeader, Pill, SourceBadge } from '../components/ui'
 import { KIND_LABELS, actionLabel, actorLabel, decideApproval, listApprovals, listAudit, type Approval, type AuditEntry } from '../modules/workflows'
 
 export function ApprovalsPage() {
+  const tr = useTr()
   const [view, setView] = useState<'pending' | 'all'>('pending')
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [source, setSource] = useState<Source | null>(null)
@@ -46,57 +48,45 @@ export function ApprovalsPage() {
   return (
     <>
       <PageHeader
-        title="Approvals"
-        subtitle="Holding a batch, emailing a buyer or moving workers waits here for a yes or no."
+        title={tr('Approvals')}
+        subtitle={tr('Holding a batch, emailing a buyer or moving workers waits here for a yes or no.')}
         actions={
           <div className="row">
-            <button className={`btn btn-sm ${view === 'pending' ? 'btn-primary' : ''}`} onClick={() => setView('pending')}>
-              Waiting
-            </button>
-            <button className={`btn btn-sm ${view === 'all' ? 'btn-primary' : ''}`} onClick={() => setView('all')}>
-              All
-            </button>
+            <button className={`btn btn-sm ${view === 'pending' ? 'btn-primary' : ''}`} onClick={() => setView('pending')}>{tr('Waiting')}</button>
+            <button className={`btn btn-sm ${view === 'all' ? 'btn-primary' : ''}`} onClick={() => setView('all')}>{tr('All')}</button>
           </div>
         }
       />
       <ErrorNote error={error} />
 
-      <Card title={view === 'pending' ? `Waiting for you (${approvals.length})` : 'All approvals'} aside={<SourceBadge source={source} />}>
+      <Card title={view === 'pending' ? tr('Waiting for you ({n})', { n: approvals.length }) : tr('All approvals')} aside={<SourceBadge source={source} />}>
         {approvals.length === 0 ? (
-          <p className="empty">{view === 'pending' ? 'Nothing is waiting. 🎉' : 'No approvals yet.'}</p>
+          <p className="empty">{view === 'pending' ? tr('Nothing is waiting. 🎉') : tr('No approvals yet.')}</p>
         ) : (
           <ul className="steps">
             {approvals.map((ap) => (
               <li key={ap.id}>
                 <div className="row">
-                  <Pill tone="info">{KIND_LABELS[ap.kind] ?? ap.kind}</Pill>
+                  <Pill tone="info">{tr(KIND_LABELS[ap.kind] ?? ap.kind)}</Pill>
                   <strong>{ap.target}</strong>
                   <span className="spacer" />
                   <ApprovalStatus status={ap.status} />
                 </div>
                 <span>{ap.summary}</span>
-                {typeof ap.details?.message === 'string' && <span className="small muted">Message: “{ap.details.message}”</span>}
-                <span className="small muted">
-                  Asked by {actorLabel({ actor: ap.requested_by })} ·{' '}
-                  {new Date(ap.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                  {ap.decided_by ? ` · decided by ${ap.decided_by}` : ''}
-                </span>
-                {ap.outcome && Object.keys(ap.outcome).length > 0 && <span className="small">Done: {JSON.stringify(ap.outcome)}</span>}
+                {typeof ap.details?.message === 'string' && <span className="small muted">{tr('Message: “{message}”', { message: ap.details.message })}</span>}
+                <span className="small muted">{tr('Asked by {x} · {x2}{x3}', { x: actorLabel({ actor: ap.requested_by }), x2: new Date(ap.created_at).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), x3: ap.decided_by ? ` ${tr('· decided by {decided_by}', { decided_by: ap.decided_by })}` : '' })}</span>
+                {ap.outcome && Object.keys(ap.outcome).length > 0 && <span className="small">{tr('Done: {x}', { x: JSON.stringify(ap.outcome) })}</span>}
                 {ap.status === 'pending' && (
                   <div className="row" style={{ marginTop: '0.35rem' }}>
                     <input
-                      placeholder="Note (optional)"
+                      placeholder={tr('Note (optional)')}
                       maxLength={300}
                       style={{ flex: 1, minWidth: 180 }}
                       value={notes[ap.id] ?? ''}
                       onChange={(e) => setNotes({ ...notes, [ap.id]: e.target.value })}
                     />
-                    <button className="btn btn-success" disabled={busy === ap.id} onClick={() => void decide(ap, 'approve')}>
-                      Approve
-                    </button>
-                    <button className="btn btn-danger" disabled={busy === ap.id} onClick={() => void decide(ap, 'reject')}>
-                      Reject
-                    </button>
+                    <button className="btn btn-success" disabled={busy === ap.id} onClick={() => void decide(ap, 'approve')}>{tr('Approve')}</button>
+                    <button className="btn btn-danger" disabled={busy === ap.id} onClick={() => void decide(ap, 'reject')}>{tr('Reject')}</button>
                   </div>
                 )}
               </li>
@@ -105,29 +95,27 @@ export function ApprovalsPage() {
         )}
       </Card>
 
-      <Card title="Audit log" aside={<SourceBadge source={auditSource} />}>
-        <p className="muted small" style={{ marginTop: 0 }}>
-          Every AI result, approval and agent action, newest first.
-        </p>
+      <Card title={tr('Audit log')} aside={<SourceBadge source={auditSource} />}>
+        <p className="muted small" style={{ marginTop: 0 }}>{tr('Every AI result, approval and agent action, newest first.')}</p>
         {audit.length === 0 ? (
-          <p className="muted small">Nothing logged yet.</p>
+          <p className="muted small">{tr('Nothing logged yet.')}</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>When</th>
-                  <th>Who</th>
-                  <th>What</th>
-                  <th>On</th>
-                  <th>Model</th>
+                  <th>{tr('When')}</th>
+                  <th>{tr('Who')}</th>
+                  <th>{tr('What')}</th>
+                  <th>{tr('About')}</th>
+                  <th>{tr('Model')}</th>
                 </tr>
               </thead>
               <tbody>
                 {audit.map((a) => (
                   <tr key={a.id}>
-                    <td className="small nowrap" title={new Date(a.created_at).toLocaleString()}>
-                      {new Date(a.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    <td className="small nowrap" title={new Date(a.created_at).toLocaleString(dateLocale())}>
+                      {new Date(a.created_at).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                     </td>
                     <td className="small">{actorLabel(a)}</td>
                     <td className="small" title={a.action}>
@@ -150,7 +138,8 @@ export function ApprovalsPage() {
 }
 
 function ApprovalStatus({ status }: { status: Approval['status'] }) {
-  if (status === 'approved') return <Pill tone="pass">Approved</Pill>
-  if (status === 'rejected') return <Pill tone="fail">Rejected</Pill>
-  return <Pill tone="check">Waiting</Pill>
+  const tr = useTr()
+  if (status === 'approved') return <Pill tone="pass">{tr('Approved')}</Pill>
+  if (status === 'rejected') return <Pill tone="fail">{tr('Rejected')}</Pill>
+  return <Pill tone="check">{tr('Waiting')}</Pill>
 }

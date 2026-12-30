@@ -3,6 +3,7 @@
  * The backend hands out a one-use token; the API key never reaches the browser.
  * Gemini only proposes function calls; `onCall` checks and carries out each one and says what happened.
  */
+import { useTr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch, errorMessage } from '../api/client'
 import { MicIcon } from './icons'
@@ -42,6 +43,7 @@ function fromBase64Pcm16(data: string): Float32Array {
 }
 
 export function LiveVoice({ tokenPath, instruction, tools, onCall, label, greeting }: LiveVoiceProps) {
+  const tr = useTr()
   const [state, setState] = useState<'off' | 'starting' | 'listening'>('off')
   const [log, setLog] = useState<Line[]>([])
   const stopRef = useRef<(() => void) | null>(null)
@@ -173,21 +175,21 @@ export function LiveVoice({ tokenPath, instruction, tools, onCall, label, greeti
     <div className="voice-review">
       <div className="row">
         {state === 'off' ? (
-          <button type="button" className="btn btn-sm btn-icon" onClick={() => void start()} title="Gemini Live">
+          <button type="button" className="btn btn-sm btn-icon" onClick={() => void start()} title={tr('Gemini Live')}>
             <MicIcon size={15} /> {label}
           </button>
         ) : (
           <button type="button" className="btn btn-sm btn-primary" onClick={() => stopRef.current?.()} disabled={state === 'starting'}>
-            {state === 'starting' ? 'Connecting…' : '■ Stop listening'}
+            {state === 'starting' ? tr('Connecting…') : tr('■ Stop listening')}
           </button>
         )}
-        {state === 'listening' && <span className="small muted">Gemini Live is listening</span>}
+        {state === 'listening' && <span className="small muted">{tr('Gemini Live is listening')}</span>}
       </div>
       {log.length > 0 && (
         <ul className="voice-log small">
           {log.map((l, i) => (
             <li key={i} className={`voice-${l.who}`}>
-              <strong>{l.who === 'you' ? 'You' : l.who === 'done' ? 'Done' : l.who === 'error' ? 'Not done' : 'Gemini'}:</strong> {l.text}
+              <strong>{l.who === 'you' ? tr('You') : l.who === 'done' ? tr('Done') : l.who === 'error' ? tr('Not done') : 'Gemini'}:</strong> {l.text}
             </li>
           ))}
         </ul>

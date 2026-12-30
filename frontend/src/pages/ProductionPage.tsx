@@ -1,3 +1,4 @@
+import { dateLocale, useTr } from '../i18n'
 import { useLineName } from '../components/useCatalog'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage } from '../api/client'
@@ -33,11 +34,12 @@ const RISK_TONE: Record<Forecast['risk'], Tone> = { late: 'fail', tight: 'check'
 
 /** Hourly output, shipment risk, line styles and time study tasks: the data the manager's workflows watch. */
 export function ProductionPage() {
+  const tr = useTr()
   const { user } = useAuth()
   const role = user?.role ?? null
   return (
     <>
-      <PageHeader title="Production" subtitle="Hourly output, order risk and new styles. Workflows react to what is recorded here." />
+      <PageHeader title={tr('Production')} subtitle={tr('Hourly output, order risk and new styles. Workflows react to what is recorded here.')} />
       <div className="grid">
         {has(role, 'manager', 'supervisor') && <OutputCard />}
         <OrdersCard canEdit={['manager', 'merchandiser', 'admin'].includes(user?.role ?? '')} />
@@ -48,6 +50,7 @@ export function ProductionPage() {
 }
 
 function OutputCard() {
+  const tr = useTr()
   const lineName = useLineName()
   const date = factoryDay()
   const [rows, setRows] = useState<LineOutput[] | null>(null)
@@ -81,8 +84,8 @@ function OutputCard() {
       const v = r.vs_target
       setNote(
         v.pct_of_target === null
-          ? `Saved ${pieces} pieces for ${hourLabel(hour)}.`
-          : `Saved. ${line} made ${v.per_hour} pieces in ${hourLabel(hour)}: ${v.pct_of_target}% of its ${v.target_per_hour}/hr target.`,
+          ? tr('Saved {pieces} pieces for {x}.', { pieces, x: hourLabel(hour) })
+          : tr('Saved. {line} made {per_hour} pieces in {x}: {pct_of_target}% of its {target_per_hour}/hr target.', { line, per_hour: v.per_hour, x: hourLabel(hour), pct_of_target: v.pct_of_target, target_per_hour: v.target_per_hour }),
       )
       setPieces('')
       setHour(null)
@@ -96,15 +99,13 @@ function OutputCard() {
 
   return (
     <Card
-      title="Hourly output"
-      aside={<span className="muted small">Today · {new Date(`${date}T00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</span>}
+      title={tr('Hourly output')}
+      aside={<span className="muted small">{tr('Today · {x}', { x: new Date(`${date}T00:00`).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' }) })}</span>}
     >
-      <p className="card-sub">Record the pieces each line finished in each hour. A workflow can re-plan a line that stays behind.</p>
+      <p className="card-sub">{tr('Record the pieces each line finished in each hour. A workflow can re-plan a line that stays behind.')}</p>
       <ErrorNote error={error} />
       <form className="inline-form" onSubmit={(e) => void submit(e)}>
-        <label>
-          Line{' '}
-          <select
+        <label>{tr('Line')}{' '}<select
             value={line}
             onChange={(e) => {
               setLine(e.target.value)
@@ -118,9 +119,7 @@ function OutputCard() {
             ))}
           </select>
         </label>
-        <label>
-          Hour{' '}
-          <select value={hour} onChange={(e) => setHour(Number(e.target.value))}>
+        <label>{tr('Hour')}{' '}<select value={hour} onChange={(e) => setHour(Number(e.target.value))}>
             {HOURS.map((h) => (
               <option key={h} value={h}>
                 {hourLabel(h)}
@@ -128,16 +127,15 @@ function OutputCard() {
             ))}
           </select>
         </label>
-        <label>
-          Pieces <input type="number" min={0} max={5000} required value={pieces} onChange={(e) => setPieces(e.target.value)} style={{ width: '6rem' }} />
+        <label>{tr('Pieces')}{' '}<input type="number" min={0} max={5000} required value={pieces} onChange={(e) => setPieces(e.target.value)} style={{ width: '6rem' }} />
         </label>
         <button className="btn btn-primary" disabled={busy || !line || pieces === ''}>
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? tr('Saving…') : tr('Save')}
         </button>
       </form>
       {note && <p className="small">{note}</p>}
       {!rows ? (
-        <Spinner label="Loading…" />
+        <Spinner label={tr('Loading…')} />
       ) : (
         <>
           <div className="grid grid-2" style={{ marginTop: '1rem', marginBottom: 0 }}>
@@ -150,23 +148,18 @@ function OutputCard() {
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.25rem' }}>
                     <h3>
                       {lineName(r.line_id)}{' '}
-                      <span className="muted small">
-                        · {formatNum(r.total)} pieces in {r.hours.length} h
-                      </span>
+                      <span className="muted small">{tr('· {x} pieces in {n} h', { x: formatNum(r.total), n: r.hours.length })}</span>
                     </h3>
-                    {r.hours.length > 0 && (behind ? <Pill tone="check">{behind} h behind</Pill> : <Pill tone="pass">On target</Pill>)}
+                    {r.hours.length > 0 && (behind ? <Pill tone="check">{tr('{behind} h behind', { behind })}</Pill> : <Pill tone="pass">{tr('On target')}</Pill>)}
                   </div>
                   {r.hours.length === 0 ? (
-                    <div className="chart-empty" style={{ height: 64 }}>
-                      No counts recorded yet today
-                      {target ? ` · target ${target}/hr` : ''}
-                    </div>
+                    <div className="chart-empty" style={{ height: 64 }}>{tr('No counts recorded yet today{x}', { x: target ? ` ${tr('· target {target}/hr', { target })}` : '' })}</div>
                   ) : (
                     <ColumnChart
                       labels={HOURS.map(hourLabel)}
-                      series={[{ id: r.line_id, name: 'Pieces', color: 'var(--series-1)', values: HOURS.map((h) => by[h] ?? null) }]}
+                      series={[{ id: r.line_id, name: tr('Pieces'), color: 'var(--series-1)', values: HOURS.map((h) => by[h] ?? null) }]}
                       height={150}
-                      refLine={target ? { value: target, label: `Target ${target}/hr` } : undefined}
+                      refLine={target ? { value: target, label: tr('Target {target}/hr', { target }) } : undefined}
                       highlight={(_, __, v) => isBehind(v, target)}
                     />
                   )}
@@ -175,20 +168,18 @@ function OutputCard() {
             })}
           </div>
           <details style={{ marginTop: '0.75rem' }}>
-            <summary className="small muted" style={{ cursor: 'pointer' }}>
-              Show as table
-            </summary>
+            <summary className="small muted" style={{ cursor: 'pointer' }}>{tr('Show as table')}</summary>
             <div className="table-wrap">
               <table style={{ marginTop: '0.5rem' }}>
                 <thead>
                   <tr>
-                    <th>Line</th>
+                    <th>{tr('Line')}</th>
                     {HOURS.map((h) => (
                       <th key={h} className="num">
                         {hourLabel(h)}
                       </th>
                     ))}
-                    <th className="num">Total</th>
+                    <th className="num">{tr('Total')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -220,6 +211,7 @@ function OutputCard() {
 }
 
 function OrdersCard({ canEdit }: { canEdit: boolean }) {
+  const tr = useTr()
   const [orders, setOrders] = useState<Forecast[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -231,11 +223,11 @@ function OrdersCard({ canEdit }: { canEdit: boolean }) {
   useEffect(reload, [reload])
   return (
     <Card
-      title="Orders: will they ship on time?"
+      title={tr('Orders: will they ship on time?')}
       aside={
         canEdit && (
           <button type="button" className="btn btn-sm" onClick={() => setAdding((a) => !a)}>
-            {adding ? 'Close' : 'Add order'}
+            {adding ? tr('Close') : tr('Add order')}
           </button>
         )
       }
@@ -248,34 +240,34 @@ function OrdersCard({ canEdit }: { canEdit: boolean }) {
           }}
         />
       )}
-      <p className="card-sub">Finish date from pieces made a day × the recent final-check pass rate. A falling pass rate is used as it is now, not last month's.</p>
+      <p className="card-sub">{tr("Finish date from pieces made a day × the recent final-check pass rate. A falling pass rate is used as it is now, not last month's.")}</p>
       <ErrorNote error={error} />
       {!orders ? (
-        !error && <Spinner label="Loading…" />
+        !error && <Spinner label={tr('Loading…')} />
       ) : orders.length === 0 ? (
-        <p className="muted">No open orders.</p>
+        <p className="muted">{tr('No open orders.')}</p>
       ) : (
         <>
           <div className="stats" style={{ marginBottom: '0.75rem' }}>
-            <Stat label="Open orders" value={orders.length} hint={`${formatNum(orders.reduce((t, o) => t + o.quantity, 0))} pieces ordered`} />
+            <Stat label={tr('Open orders')} value={orders.length} hint={tr('{x} pieces ordered', { x: formatNum(orders.reduce((t, o) => t + o.quantity, 0)) })} />
             <Stat
-              label="At risk"
+              label={tr('At risk')}
               value={orders.filter((o) => o.risk !== 'on_track').length}
               tone={orders.some((o) => o.risk === 'late') ? 'fail' : orders.some((o) => o.risk === 'tight') ? 'check' : 'pass'}
-              hint={`${orders.filter((o) => o.risk === 'late').length} late · ${orders.filter((o) => o.risk === 'tight').length} tight`}
+              hint={tr('{n} late · {n2} tight', { n: orders.filter((o) => o.risk === 'late').length, n2: orders.filter((o) => o.risk === 'tight').length })}
             />
           </div>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Order</th>
-                  <th>Risk</th>
-                  <th style={{ minWidth: 180 }}>Good pieces done</th>
-                  <th className="num">Per day</th>
-                  <th className="num">Due</th>
-                  <th className="num">Finishes</th>
-                  <th className="num">Spare days</th>
+                  <th>{tr('Order')}</th>
+                  <th>{tr('Risk')}</th>
+                  <th style={{ minWidth: 180 }}>{tr('Good pieces done')}</th>
+                  <th className="num">{tr('Per day')}</th>
+                  <th className="num">{tr('Due')}</th>
+                  <th className="num">{tr('Finishes')}</th>
+                  <th className="num">{tr('Spare days')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,10 +282,10 @@ function OrdersCard({ canEdit }: { canEdit: boolean }) {
                         </div>
                       </th>
                       <td>
-                        <Pill tone={RISK_TONE[o.risk]}>{RISK_TEXT[o.risk]}</Pill>
+                        <Pill tone={RISK_TONE[o.risk]}>{tr(RISK_TEXT[o.risk])}</Pill>
                       </td>
                       <td>
-                        <div className="progress" role="img" aria-label={`${Math.round(done * 100)}% done`}>
+                        <div className="progress" role="img" aria-label={tr('{x}% done', { x: Math.round(done * 100) })}>
                           <span style={{ width: `${done * 100}%`, background: 'var(--series-1)' }} />
                         </div>
                         <div className="small muted tabular" style={{ marginTop: 3 }}>
@@ -302,7 +294,7 @@ function OrdersCard({ canEdit }: { canEdit: boolean }) {
                       </td>
                       <td className="num">
                         {o.pieces_per_day ? formatNum(Math.round(o.pieces_per_day)) : '—'}
-                        <div className="muted small">{o.pass_rate_used !== null ? `${Math.round(o.pass_rate_used * 100)}% pass` : ''}</div>
+                        <div className="muted small">{o.pass_rate_used !== null ? tr('{x}% pass', { x: Math.round(o.pass_rate_used * 100) }) : ''}</div>
                       </td>
                       <td className="num">{dayLabel(o.due_date)}</td>
                       <td className={`num ${o.risk === 'late' ? 'text-fail' : ''}`}>{o.projected_finish ? dayLabel(o.projected_finish) : '—'}</td>
@@ -327,6 +319,7 @@ function OrdersCard({ canEdit }: { canEdit: boolean }) {
 }
 
 function StylesCard() {
+  const tr = useTr()
   const [lines, setLines] = useState<Line[]>([])
   const [styles, setStyles] = useState<StyleRow[]>([])
   const [tasks, setTasks] = useState<StudyTask[]>([])
@@ -363,8 +356,8 @@ function StylesCard() {
   }
 
   return (
-    <Card title="Line styles and time study tasks">
-      <p className="card-sub">Starting a new style on a line runs the "style started" workflows, e.g. scheduling a time study of each step.</p>
+    <Card title={tr('Line styles and time study tasks')}>
+      <p className="card-sub">{tr('Starting a new style on a line runs the "style started" workflows, e.g. scheduling a time study of each step.')}</p>
       <ErrorNote error={error} />
       <table>
         <tbody>
@@ -374,7 +367,7 @@ function StylesCard() {
               <td>{l.current_style_id ?? '—'}</td>
               <td>
                 <select style={{ width: 'auto', minWidth: 220 }} value={pick[l.id] ?? ''} onChange={(e) => setPick((p) => ({ ...p, [l.id]: e.target.value }))}>
-                  <option value="">Start a style…</option>
+                  <option value="">{tr('Start a style…')}</option>
                   {styles
                     .filter((s) => s.id !== l.current_style_id)
                     .map((s) => (
@@ -384,24 +377,24 @@ function StylesCard() {
                     ))}
                 </select>{' '}
                 <button className="btn btn-sm" disabled={!pick[l.id] || busy !== null} onClick={() => void change(l)}>
-                  {busy === l.id ? 'Starting…' : 'Start'}
+                  {busy === l.id ? tr('Starting…') : tr('Start')}
                 </button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <h4 style={{ marginBottom: '0.25rem' }}>Open time study tasks ({tasks.length})</h4>
+      <h4 style={{ marginBottom: '0.25rem' }}>{tr('Open time study tasks ({n})', { n: tasks.length })}</h4>
       {tasks.length === 0 ? (
-        <p className="muted small">None.</p>
+        <p className="muted small">{tr('None.')}</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Due</th>
-              <th>Line</th>
-              <th>Style</th>
-              <th>Step</th>
+              <th>{tr('Due')}</th>
+              <th>{tr('Line')}</th>
+              <th>{tr('Style')}</th>
+              <th>{tr('Step')}</th>
             </tr>
           </thead>
           <tbody>
@@ -421,6 +414,7 @@ function StylesCard() {
 }
 
 function NewOrderForm({ onSaved }: { onSaved: () => void }) {
+  const tr = useTr()
   const [styles, setStyles] = useState<StyleRow[]>([])
   const [lines, setLines] = useState<Line[]>([])
   const [form, setForm] = useState({ id: '', style_id: '', buyer: '', quantity: '', due_date: '', line_ids: [] as string[], good_pieces_before: '0' })
@@ -460,13 +454,13 @@ function NewOrderForm({ onSaved }: { onSaved: () => void }) {
     <form className="form" onSubmit={submit} style={{ marginBottom: '1rem' }}>
       <div className="form-row">
         <label>
-          <span className="field-label">Order number</span>
+          <span className="field-label">{tr('Order number')}</span>
           <input value={form.id} onChange={(e) => set('id', e.target.value)} placeholder="ORD-7900" pattern="[A-Za-z0-9_-]+" required />
         </label>
         <label>
-          <span className="field-label">Style</span>
+          <span className="field-label">{tr('Style')}</span>
           <select value={form.style_id} onChange={(e) => set('style_id', e.target.value)} required>
-            <option value="">Choose…</option>
+            <option value="">{tr('Choose…')}</option>
             {styles.map((st) => (
               <option key={st.id} value={st.id}>
                 {st.id} · {st.name}
@@ -475,26 +469,26 @@ function NewOrderForm({ onSaved }: { onSaved: () => void }) {
           </select>
         </label>
         <label>
-          <span className="field-label">Buyer</span>
+          <span className="field-label">{tr('Buyer')}</span>
           <input value={form.buyer} onChange={(e) => set('buyer', e.target.value)} />
         </label>
       </div>
       <div className="form-row">
         <label>
-          <span className="field-label">Pieces ordered</span>
+          <span className="field-label">{tr('Pieces ordered')}</span>
           <input type="number" min={1} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} required />
         </label>
         <label>
-          <span className="field-label">Ship by</span>
+          <span className="field-label">{tr('Ship by')}</span>
           <input type="date" value={form.due_date} onChange={(e) => set('due_date', e.target.value)} required />
         </label>
         <label>
-          <span className="field-label">Good pieces already made</span>
+          <span className="field-label">{tr('Good pieces already made')}</span>
           <input type="number" min={0} value={form.good_pieces_before} onChange={(e) => set('good_pieces_before', e.target.value)} />
         </label>
       </div>
       <div className="row">
-        <span className="field-label">Lines making it</span>
+        <span className="field-label">{tr('Lines making it')}</span>
         {lines.map((l) => (
           <label key={l.id} className="row small">
             <input
@@ -506,7 +500,7 @@ function NewOrderForm({ onSaved }: { onSaved: () => void }) {
           </label>
         ))}
         <button className="btn btn-primary" disabled={busy || form.line_ids.length === 0}>
-          {busy ? 'Saving…' : 'Save order'}
+          {busy ? tr('Saving…') : tr('Save order')}
         </button>
       </div>
       <ErrorNote error={error} />

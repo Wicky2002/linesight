@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from app import gemini
 from app.workflows.schema import Workflow
+from tests.conftest import bearer
 
 # What Gemini should return for the three design-doc requests.
 EXAMPLES = {
@@ -141,6 +142,28 @@ def test_invalid_draft_gets_one_retry_told_what_was_wrong(client, fake_gemini, m
     assert r.json()["request"] == request  # what the manager typed, not the retry note
     assert len(asked) == 2
     assert asked[1].startswith(request) and "hours" in asked[1]
+
+
+@pytest.mark.parametrize(
+    ("body", "written_in"),
+    [({}, "plain English"), ({"language": "si"}, "in Sinhala script"), ({"language": "ta"}, "in Tamil script")],
+)
+def test_draft_name_and_description_follow_the_language_on_screen(client, monkeypatch, body, written_in) -> None:
+    asked = []
+
+    def fake(contents, schema, system=None):
+        asked.append(system)
+        return {"unsupported": ["x"]}
+
+    monkeypatch.setattr(gemini, "generate_json", fake)
+    r = client.post("/workflows/draft", json={"request": "alert the supervisor", **body}, headers=bearer("manager"))
+    assert r.status_code == 422
+    assert written_in in asked[0].split("Write `name`")[1]
+
+
+def test_draft_refuses_a_language_the_app_does_not_have(client) -> None:
+    body = {"request": "alert the supervisor", "language": "fr"}
+    assert client.post("/workflows/draft", json=body, headers=bearer("manager")).status_code == 422
 
 
 def test_without_gemini_key_draft_returns_503(client) -> None:

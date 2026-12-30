@@ -3,6 +3,7 @@
  * approvals.py, audit.py). Sample responses were captured from that backend.
  */
 import { ApiError, apiFetch, apiOrMock, json, type Result } from '../api/client'
+import { tr, type Lang } from '../i18n'
 import sampleDraft from '@examples/workflow-draft.json'
 import sampleList from '@examples/workflows.json'
 import sampleTest from '@examples/workflow-test.json'
@@ -12,8 +13,8 @@ import sampleApprovals from '@examples/approvals.json'
 import sampleAudit from '@examples/audit.json'
 
 export type Trigger = { type: 'schedule' | 'event'; time?: string | null; days?: string[]; event?: string | null }
-export type Condition = { metric: string; op: string; value?: number | null; status?: string | null; line_id?: string | null }
-export type Action = { tool: string; to_role?: string | null; channel?: string | null; message?: string | null }
+export type Condition = { metric: string; op: string; value?: number | null; status?: string | null; line_id?: string | null; hours?: number | null }
+export type Action = { tool: string; to_role?: string | null; channel?: string | null; message?: string | null; days?: number | null }
 export type WorkflowSpec = {
   name: string
   description: string
@@ -119,9 +120,9 @@ const ACTOR_KINDS: Record<string, string> = { ai: 'AI', agent: 'Agent', system: 
 export function actorLabel(a: Pick<AuditEntry, 'actor' | 'actor_name'>): string {
   if (a.actor_name) return a.actor_name
   const [kind, rest] = a.actor.split(':', 2)
-  if (kind === 'user') return 'A user'
-  const k = ACTOR_KINDS[kind] ?? kind
-  return rest ? `${k} · ${rest.replace(/_/g, ' ')}` : k
+  if (kind === 'user') return tr('A user')
+  const k = tr(ACTOR_KINDS[kind] ?? kind)
+  return rest ? `${k} · ${tr(rest.replace(/_/g, ' '))}` : k
 }
 
 /** "quality.offline_upload" -> "Quality: offline upload". */
@@ -153,9 +154,9 @@ export class WorkflowRejected extends Error {
 
 const now = () => new Date().toISOString()
 
-export async function draftWorkflow(request: string): Promise<Result<Workflow>> {
+export async function draftWorkflow(request: string, language: Lang = 'en'): Promise<Result<Workflow>> {
   try {
-    return await apiOrMock<Workflow>('/workflows/draft', json({ request }), () => ({ ...(sampleDraft as Workflow), request, created_at: now() }))
+    return await apiOrMock<Workflow>('/workflows/draft', json({ request, language }), () => ({ ...(sampleDraft as Workflow), request, created_at: now() }))
   } catch (err) {
     if (err instanceof ApiError && err.status === 422) {
       const d = err.detail as { unsupported?: string[] } | null

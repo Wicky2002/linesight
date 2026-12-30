@@ -1,5 +1,6 @@
 /** Inline quality check (issue #6, backend/app/routers/quality.py). */
 import { apiFetch, apiOrMock, json, type Result } from '../api/client'
+import { getLang, tr } from '../i18n'
 import sampleCheck from '@examples/quality-check.json'
 import sampleList from '@examples/quality-inspections.json'
 
@@ -67,6 +68,11 @@ export function reviewInspection(
   body: { agree: boolean; true_result?: 'pass' | 'fail'; true_defects?: string[]; note?: string },
 ): Promise<Inspection> {
   return apiFetch<Inspection>(`/quality/inspections/${encodeURIComponent(id)}/review`, json(body)).then(normalizeInspection)
+}
+
+/** Defect type for running text: "skipped stitches" in English, the translated label otherwise. */
+export function defectName(type: string): string {
+  return getLang() === 'en' ? type.replace(/_/g, ' ') : tr(DEFECT_LABELS[type as DefectType] ?? type)
 }
 
 export function getScores(styleId: string): Promise<QualityScores> {

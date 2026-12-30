@@ -5,6 +5,7 @@
  * - one y-axis per chart; a reference line (target, limit) is dashed and labelled
  * - a legend for 2+ series, end labels for <= 4; a tooltip on hover/focus; every chart has a table view
  */
+import { useTr } from '../i18n'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { niceTicks, formatNum } from './chartMath'
 
@@ -238,6 +239,7 @@ export function ColumnChart({
   highlight,
   integer,
 }: Common & { highlight?: (seriesId: string, i: number, v: number) => boolean; /** counts: whole-number ticks */ integer?: boolean }) {
+  const tr = useTr()
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<{ s: number; i: number } | null>(null)
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null))
@@ -297,7 +299,7 @@ export function ColumnChart({
               width={band}
               height={height - M.top - M.bottom}
               tabIndex={0}
-              aria-label={`${(fullLabels ?? labels)[i]}: ${series.map((s) => `${s.name} ${s.values[i] ?? 'none'}`).join(', ')}`}
+              aria-label={`${(fullLabels ?? labels)[i]}: ${series.map((s) => `${s.name} ${s.values[i] ?? tr('none')}`).join(', ')}`}
               onPointerEnter={() => setHover({ s: 0, i })}
               onFocus={() => setHover({ s: 0, i })}
               onPointerLeave={() => setHover(null)}
@@ -315,8 +317,9 @@ export type RankRow = { label: string; value: number; note?: string }
 
 /** Ranked horizontal bars, value at the tip. One series, one colour. */
 export function RankBars({ rows, unit = '', format = formatNum, max }: { rows: RankRow[]; unit?: string; format?: (v: number) => string; max?: number }) {
+  const tr = useTr()
   const top = max ?? Math.max(...rows.map((r) => r.value), 1)
-  if (!rows.length) return <div className="chart-empty" style={{ height: 80 }}>Nothing in this period</div>
+  if (!rows.length) return <div className="chart-empty" style={{ height: 80 }}>{tr('Nothing in this period')}</div>
   return (
     <div className="hbars">
       {rows.map((r) => (
@@ -373,6 +376,7 @@ export function ChartCard({
   table?: { head: string[]; rows: (string | number)[][] }
   children: ReactNode
 }) {
+  const tr = useTr()
   const [asTable, setAsTable] = useState(false)
   return (
     <section className="card">
@@ -382,7 +386,7 @@ export function ChartCard({
           {aside}
           {table && (
             <button className="link-btn" onClick={() => setAsTable((t) => !t)} aria-pressed={asTable}>
-              {asTable ? 'Chart' : 'Table'}
+              {asTable ? tr('Chart') : tr('Table')}
             </button>
           )}
         </div>

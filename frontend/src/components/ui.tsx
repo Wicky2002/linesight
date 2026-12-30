@@ -2,6 +2,7 @@
  * Shared building blocks for every module screen. Keep module-specific UI in the
  * page files so parallel PRs don't collide here.
  */
+import { useTr } from '../i18n'
 import { useState, type ReactNode } from 'react'
 import { UploadIcon } from './icons'
 import { fileSize, useObjectUrl } from './helpers'
@@ -42,36 +43,38 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 
 /** Maps the backend's pass / fail / check_by_hand verdicts to a pill. */
 export function Verdict({ value }: { value: string }) {
+  const tr = useTr()
   const v = value.toLowerCase()
-  if (v === 'pass') return <Pill tone="pass">Pass</Pill>
-  if (v === 'fail') return <Pill tone="fail">Fail</Pill>
-  if (v.includes('check')) return <Pill tone="check">Check by hand</Pill>
-  if (v === 'measuring') return <Pill>Measuring</Pill>
+  if (v === 'pass') return <Pill tone="pass">{tr('Pass')}</Pill>
+  if (v === 'fail') return <Pill tone="fail">{tr('Fail')}</Pill>
+  if (v.includes('check')) return <Pill tone="check">{tr('Check by hand')}</Pill>
+  if (v === 'measuring') return <Pill>{tr('Measuring')}</Pill>
   return <Pill>{value}</Pill>
 }
 
 export function SourceBadge({ source }: { source: Source | null }) {
+  const tr = useTr()
   if (source !== 'mock') return null
   return (
-    <span className="pill pill-check" title="The endpoint isn't available yet, so this is a sample response from docs/api-examples/">
-      Sample data
-    </span>
+    <span className="pill pill-check" title={tr("The endpoint isn't available yet, so this is a sample response from docs/api-examples/")}>{tr('Sample data')}</span>
   )
 }
 
 export function ErrorNote({ error }: { error: string | null }) {
+  const tr = useTr()
   if (!error) return null
   return (
     <p className="error" role="alert">
-      {error}
+      {tr(error)}
     </p>
   )
 }
 
-export function Spinner({ label = 'Working…' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const tr = useTr()
   return (
     <span className="spinner" role="status">
-      <span className="spinner-dot" aria-hidden /> {label}
+      <span className="spinner-dot" aria-hidden /> {label ?? tr('Working…')}
     </span>
   )
 }
@@ -111,7 +114,8 @@ export function Stat({
 }
 
 function DeltaText({ pct, goodWhenUp, vs }: Delta) {
-  if (pct === null) return <span className="stat-delta delta-flat">no earlier data</span>
+  const tr = useTr()
+  if (pct === null) return <span className="stat-delta delta-flat">{tr('no earlier data')}</span>
   const flat = Math.abs(pct) < 0.5
   const good = flat ? null : pct > 0 === goodWhenUp
   const cls = flat ? 'delta-flat' : good ? 'delta-good' : 'delta-bad'
@@ -119,11 +123,8 @@ function DeltaText({ pct, goodWhenUp, vs }: Delta) {
   return (
     <span className={`stat-delta ${cls}`}>
       <span aria-hidden>{arrow}</span>
-      {flat ? 'no change' : `${Math.abs(pct).toFixed(1)}%`}
-      <span className="muted" style={{ fontWeight: 400 }}>
-        {' '}
-        vs {vs}
-      </span>
+      {flat ? tr('no change') : `${Math.abs(pct).toFixed(1)}%`}
+      <span className="muted" style={{ fontWeight: 400 }}>{' '}{tr('vs {vs}', { vs })}</span>
     </span>
   )
 }
@@ -142,8 +143,9 @@ export function DropZone({
   files: File[]
   onFiles: (files: File[]) => void
 }) {
+  const tr = useTr()
   const [over, setOver] = useState(false)
-  const kind = accept.startsWith('video') ? 'video' : multiple ? 'photos' : 'photo'
+  const choose = accept.startsWith('video') ? tr('Choose a video') : multiple ? tr('Choose photos') : tr('Choose a photo')
   return (
     <div
       className={`dropzone ${over ? 'over' : ''} ${files.length ? 'has-file' : ''}`}
@@ -163,15 +165,15 @@ export function DropZone({
       <UploadIcon size={18} />
       {files.length === 0 ? (
         <span>
-          <strong>Choose a {kind}</strong> <span className="muted">or drop it here · {hint}</span>
+          <strong>{choose}</strong> <span className="muted">{tr('or drop it here · {hint}', { hint: tr(hint) })}</span>
         </span>
       ) : files.length === 1 ? (
         <span>
-          <strong>{files[0].name}</strong> <span className="muted">· {fileSize(files[0].size)} · click to change</span>
+          <strong>{files[0].name}</strong> <span className="muted">{tr('· {x} · click to change', { x: fileSize(files[0].size) })}</span>
         </span>
       ) : (
         <span>
-          <strong>{files.length} photos</strong> <span className="muted">· {fileSize(files.reduce((n, f) => n + f.size, 0))} · click to change</span>
+          <strong>{tr('{n} photos', { n: files.length })}</strong> <span className="muted">{tr('· {x} · click to change', { x: fileSize(files.reduce((n, f) => n + f.size, 0)) })}</span>
         </span>
       )}
     </div>
@@ -235,11 +237,10 @@ export function HBars({ bars, unit = '', max, target, targetLabel }: { bars: Bar
 }
 
 export function Placeholder({ issue, what }: { issue: number; what: string }) {
+  const tr = useTr()
   return (
     <Card>
-      <p className="muted">
-        {what} lands in issue{' '}
-        <a href={`https://github.com/Wicky2002/linesight/issues/${issue}`} target="_blank" rel="noreferrer">
+      <p className="muted">{tr('{what} lands in issue', { what })}{' '}<a href={`https://github.com/Wicky2002/linesight/issues/${issue}`} target="_blank" rel="noreferrer">
           #{issue}
         </a>
         .

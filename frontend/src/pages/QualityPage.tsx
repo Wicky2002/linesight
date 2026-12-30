@@ -1,3 +1,4 @@
+import { dateLocale, useTr } from '../i18n'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, FileField, PageHeader, Pill, SourceBadge, Spinner, Verdict } from '../components/ui'
@@ -16,6 +17,7 @@ import { useLineName } from '../components/useCatalog'
 const SEVERITY_COLOR: Record<Defect['severity'], string> = { minor: '#9a6100', major: '#c0362c', critical: '#7a1010' }
 
 export function QualityPage() {
+  const tr = useTr()
   const lineName = useLineName()
   const [piece, setPiece] = useState<File | null>(null)
   const [golden, setGolden] = useState<File | null>(null)
@@ -115,40 +117,40 @@ export function QualityPage() {
   return (
     <>
       <PageHeader
-        title="Quality check"
-        subtitle="Compare a piece with the golden sample. An anomaly model trained on good pieces looks first; Gemini names the defect and the step that likely caused it."
+        title={tr('Quality check')}
+        subtitle={tr('Compare a piece with the golden sample. An anomaly model trained on good pieces looks first; Gemini names the defect and the step that likely caused it.')}
       />
 
       <div className="grid grid-2">
-        <Card title="1. Photos">
+        <Card title={tr('1. Photos')}>
           <form className="form" onSubmit={submit}>
             <div className="form-row">
-              <FileField label="Piece to check" accept="image/*" file={piece} onChange={setPiece} />
-              {!offline && <FileField label="Golden sample (same view)" accept="image/*" file={golden} onChange={setGolden} />}
+              <FileField label={tr('Piece to check')} accept="image/*" file={piece} onChange={setPiece} />
+              {!offline && <FileField label={tr('Golden sample (same view)')} accept="image/*" file={golden} onChange={setGolden} />}
             </div>
             <div className="form-row">
               <label>
-                <span className="field-label">Style</span>
+                <span className="field-label">{tr('Style')}</span>
                 <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
-                <span className="field-label">Line</span>
+                <span className="field-label">{tr('Line')}</span>
                 <LineSelect value={lineId} onChange={setLineId} />
               </label>
             </div>
             <div className="row">
               <button className="btn btn-primary" disabled={!piece || (!golden && !offline) || busy}>
-                {busy ? 'Checking…' : offline ? 'Check on this device' : 'Check this piece'}
+                {busy ? tr('Checking…') : offline ? tr('Check on this device') : tr('Check this piece')}
               </button>
-              {busy && <Spinner label={offline ? 'The model is looking for anything unusual' : 'Checking the piece'} />}
+              {busy && <Spinner label={offline ? tr('The model is looking for anything unusual') : tr('Checking the piece')} />}
             </div>
-            <p className="muted small">Photos aren't stored. Only the result is saved.</p>
+            <p className="muted small">{tr("Photos aren't stored. Only the result is saved.")}</p>
             <ErrorNote error={error} />
           </form>
         </Card>
 
         <Card
-          title="2. Result"
+          title={tr('2. Result')}
           aside={
             <div className="row">
               <SourceBadge source={source} />
@@ -156,29 +158,25 @@ export function QualityPage() {
             </div>
           }
         >
-          {!result && <p className="empty">Add both photos to check the piece.</p>}
+          {!result && <p className="empty">{tr('Add both photos to check the piece.')}</p>}
           {result && (
             <>
               {result.check_by_hand && (
-                <p className="notice">
-                  Check this piece by hand
-                  {result.reasons.length ? `: ${result.reasons.join('; ')}` : '.'}
-                </p>
+                <p className="notice">{tr('Check this piece by hand{x}', { x: result.reasons.length ? `: ${result.reasons.join('; ')}` : '.' })}</p>
               )}
               {pieceUrl && (
-                <AnnotatedImage src={pieceUrl} alt="Checked piece">
+                <AnnotatedImage src={pieceUrl} alt={tr('Checked piece')}>
                   {result.anomaly && <AnomalyOverlay anomaly={result.anomaly} />}
                   {result.defects.map((d, i) => (d.box_2d.length === 4 ? <Box key={i} box={d.box_2d} color={SEVERITY_COLOR[d.severity]} label={`${i + 1}`} /> : null))}
                 </AnnotatedImage>
               )}
               <ScreeningNote result={result} />
               {result.likely_operation_id && (
-                <p className="explain">
-                  Most likely caused at <strong>{opName(result.likely_operation_id)}</strong>. {result.notes}
+                <p className="explain">{tr('Most likely caused at')}{' '}<strong>{opName(result.likely_operation_id)}</strong>. {result.notes}
                 </p>
               )}
               {!result.likely_operation_id && result.notes && <p className="explain">{result.notes}</p>}
-              <p className="muted small">Confidence {Math.round(result.confidence * 100)}%</p>
+              <p className="muted small">{tr('Confidence {x}%', { x: Math.round(result.confidence * 100) })}</p>
               {source === 'api' && (
                 <ReviewBar
                   inspection={result}
@@ -195,26 +193,26 @@ export function QualityPage() {
       </div>
 
       {result && result.defects.length > 0 && (
-        <Card title={`Defects (${result.defects.length})`}>
+        <Card title={tr('Defects ({n})', { n: result.defects.length })}>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Defect</th>
-                  <th>Severity</th>
-                  <th>Likely step</th>
-                  <th>What Gemini saw</th>
-                  <th className="num">Confidence</th>
+                  <th>{tr('Defect')}</th>
+                  <th>{tr('Severity')}</th>
+                  <th>{tr('Likely step')}</th>
+                  <th>{tr('What Gemini saw')}</th>
+                  <th className="num">{tr('Confidence')}</th>
                 </tr>
               </thead>
               <tbody>
                 {result.defects.map((d, i) => (
                   <tr key={i}>
                     <td>{i + 1}</td>
-                    <td>{DEFECT_LABELS[d.type] ?? d.type}</td>
+                    <td>{tr(DEFECT_LABELS[d.type] ?? d.type)}</td>
                     <td>
-                      <Pill tone={d.severity === 'minor' ? 'check' : 'fail'}>{d.severity}</Pill>
+                      <Pill tone={d.severity === 'minor' ? 'check' : 'fail'}>{tr(d.severity)}</Pill>
                     </td>
                     <td>{opName(d.likely_operation_id)}</td>
                     <td className="small">{d.description}</td>
@@ -224,7 +222,7 @@ export function QualityPage() {
               </tbody>
             </table>
           </div>
-          <p className="muted small">Minor defects are listed but the piece can still pass. Any major or critical defect fails it.</p>
+          <p className="muted small">{tr('Minor defects are listed but the piece can still pass. Any major or critical defect fails it.')}</p>
         </Card>
       )}
 
@@ -235,33 +233,33 @@ export function QualityPage() {
         <OfflineCard styleId={styleId} offline={offline} setOffline={setOffline} model={model} setModel={setModel} />
       </div>
 
-      <Card title={`Recent checks on ${lineName(lineId)}`} aside={<SourceBadge source={recentSource} />}>
+      <Card title={tr('Recent checks on {x}', { x: lineName(lineId) })} aside={<SourceBadge source={recentSource} />}>
         {recent.length === 0 ? (
-          <p className="empty">No checks yet today.</p>
+          <p className="empty">{tr('No checks yet today.')}</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>Result</th>
-                  <th>Defects</th>
-                  <th>Likely step</th>
-                  <th>Note</th>
-                  <th>Reviewed</th>
+                  <th>{tr('Time')}</th>
+                  <th>{tr('Result')}</th>
+                  <th>{tr('Defects')}</th>
+                  <th>{tr('Likely step')}</th>
+                  <th>{tr('Note')}</th>
+                  <th>{tr('Reviewed')}</th>
                 </tr>
               </thead>
               <tbody>
                 {recent.map((i) => (
                   <tr key={i.id}>
-                    <td className="small">{new Date(i.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                    <td className="small">{new Date(i.created_at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}</td>
                     <td>
                       <Verdict value={i.result} />
                     </td>
-                    <td className="small">{i.defects.map((d) => DEFECT_LABELS[d.type] ?? d.type).join(', ') || '—'}</td>
+                    <td className="small">{i.defects.map((d) => tr(DEFECT_LABELS[d.type] ?? d.type)).join(', ') || '—'}</td>
                     <td className="small">{opName(i.likely_operation_id)}</td>
                     <td className="small muted">{i.reasons.join('; ') || i.notes}</td>
-                    <td className="small">{i.review ? (i.review.agreed ? 'Agreed' : `Corrected: ${i.review.true_result}`) : '—'}</td>
+                    <td className="small">{i.review ? (i.review.agreed ? tr('Agreed') : i.review.true_result === 'pass' ? tr('Corrected: pass') : tr('Corrected: fail')) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
