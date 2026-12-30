@@ -8,6 +8,7 @@ import { DEFECT_LABELS, checkPiece, listInspections, normalizeInspection, type D
 import { AnomalyOverlay, ModelCard, OfflineCard, ReviewBar, ScreeningNote } from '../components/QualityExtras'
 import { checkOffline, queue, savedModel, type AnomalyModel } from '../modules/anomaly'
 import { useAuth } from '../auth/useAuth'
+import { OperatorNote } from '../components/OperatorNote'
 import { InspectorVoice } from '../components/InspectorVoice'
 import { LineSelect, StyleSelect } from '../components/pickers'
 import { useLineName } from '../components/useCatalog'
@@ -187,6 +188,7 @@ export function QualityPage() {
                   }}
                 />
               )}
+              <OperatorNote key={result.id} inspection={result} step={result.likely_operation_id ? opName(result.likely_operation_id) : null} />
             </>
           )}
         </Card>
