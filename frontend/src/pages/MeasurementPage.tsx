@@ -1,3 +1,4 @@
+import { useTr } from '../i18n'
 import { useEffect, useState, type FormEvent } from 'react'
 import { errorMessage, type Source } from '../api/client'
 import { useAuth } from '../auth/useAuth'
@@ -14,6 +15,7 @@ const COLORS: Record<string, string> = { pass: '#1f7a4d', fail: '#c0362c', check
 const PASS_THRESHOLD = 0.9
 
 export function MeasurementPage() {
+  const tr = useTr()
   const lineName = useLineName()
   const { user } = useAuth()
   const canDecide = user?.role === 'manager' || user?.role === 'merchandiser' || user?.role === 'admin'
@@ -93,23 +95,23 @@ export function MeasurementPage() {
 
   return (
     <>
-      <PageHeader title="Final measurement" subtitle="Lay the garment flat on the marker mat and take one photo from above." />
+      <PageHeader title={tr('Final measurement')} subtitle={tr('Lay the garment flat on the marker mat and take one photo from above.')} />
 
       <div className="grid grid-2">
-        <Card title="1. Photo on the mat">
+        <Card title={tr('1. Photo on the mat')}>
           <form className="form" onSubmit={submit}>
-            <FileField label="Garment on the measuring mat" accept="image/*" file={photo} onChange={setPhoto} />
+            <FileField label={tr('Garment on the measuring mat')} accept="image/*" file={photo} onChange={setPhoto} />
             <div className="form-row">
               <label>
-                <span className="field-label">Style</span>
+                <span className="field-label">{tr('Style')}</span>
                 <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
-                <span className="field-label">Line</span>
+                <span className="field-label">{tr('Line')}</span>
                 <LineSelect value={lineId} onChange={setLineId} />
               </label>
               <label>
-                <span className="field-label">Size</span>
+                <span className="field-label">{tr('Size')}</span>
                 <select value={size} onChange={(e) => setSize(e.target.value)}>
                   {SIZES.map((s) => (
                     <option key={s}>{s}</option>
@@ -117,42 +119,39 @@ export function MeasurementPage() {
                 </select>
               </label>
               <label>
-                <span className="field-label">Batch</span>
+                <span className="field-label">{tr('Batch')}</span>
                 <input value={batchId} onChange={(e) => setBatchId(e.target.value)} required />
               </label>
             </div>
             <div className="form-row">
               <label>
-                <span className="field-label">Lot size (new batch: judge by AQL)</span>
+                <span className="field-label">{tr('Lot size (new batch: judge by AQL)')}</span>
                 <input type="number" min={2} value={lotSize} placeholder="e.g. 280" onChange={(e) => setLotSize(e.target.value)} />
               </label>
               <label>
-                <span className="field-label">Visual defect seen</span>
+                <span className="field-label">{tr('Visual defect seen')}</span>
                 <select value={visual} onChange={(e) => setVisual(e.target.value as typeof visual)}>
-                  <option value="none">None</option>
-                  <option value="minor">Minor</option>
-                  <option value="major">Major</option>
+                  <option value="none">{tr('None')}</option>
+                  <option value="minor">{tr('Minor')}</option>
+                  <option value="major">{tr('Major')}</option>
                 </select>
               </label>
             </div>
             {shownPlan && (
-              <p className="muted small">
-                ISO 2859-1, level II: lot {shownPlan.lot_size} is code {shownPlan.code_letter}. Check {shownPlan.sample_size} pieces; reject at {shownPlan.major.reject} major (AQL{' '}
-                {shownPlan.major.aql}) or {shownPlan.minor.reject} minor (AQL {shownPlan.minor.aql}).
-              </p>
+              <p className="muted small">{tr('ISO 2859-1, level II: lot {lot_size} is code {code_letter}. Check {sample_size} pieces; reject at {reject} major (AQL {aql}) or {reject2} minor (AQL {aql2}).', { lot_size: shownPlan.lot_size, code_letter: shownPlan.code_letter, sample_size: shownPlan.sample_size, reject: shownPlan.major.reject, aql: shownPlan.major.aql, reject2: shownPlan.minor.reject, aql2: shownPlan.minor.aql })}</p>
             )}
             <div className="row">
               <button className="btn btn-primary" disabled={!photo || busy}>
-                {busy ? 'Measuring…' : 'Measure'}
+                {busy ? tr('Measuring…') : tr('Measure')}
               </button>
-              {busy && <Spinner label="Finding markers and points" />}
+              {busy && <Spinner label={tr('Finding markers and points')} />}
             </div>
             <ErrorNote error={error} />
           </form>
         </Card>
 
         <Card
-          title="2. Result"
+          title={tr('2. Result')}
           aside={
             <div className="row">
               <SourceBadge source={source} />
@@ -160,22 +159,19 @@ export function MeasurementPage() {
             </div>
           }
         >
-          {!check && <p className="empty">Add a photo to measure the garment.</p>}
+          {!check && <p className="empty">{tr('Add a photo to measure the garment.')}</p>}
           {check && (
             <>
               {check.check_by_hand && (
-                <p className="notice">
-                  Measure this one by hand
-                  {check.reasons.length ? `: ${check.reasons.join('; ')}` : '.'}
-                </p>
+                <p className="notice">{tr('Measure this one by hand{x}', { x: check.reasons.length ? `: ${check.reasons.join('; ')}` : '.' })}</p>
               )}
               {check.batch?.aql && (
                 <p className={check.batch.aql.verdict === 'reject' ? 'notice' : 'explain'}>
-                  <strong>Batch {check.batch.id}:</strong> {check.batch.aql.message}
+                  <strong>{tr('Batch {id}:', { id: check.batch.id })}</strong> {check.batch.aql.message}
                 </p>
               )}
               {(check.annotated_image || photoUrl) && (
-                <AnnotatedImage src={check.annotated_image ?? photoUrl ?? ''} alt="Measured garment">
+                <AnnotatedImage src={check.annotated_image ?? photoUrl ?? ''} alt={tr('Measured garment')}>
                   {!check.annotated_image &&
                     check.measurements.map((m) => (
                       <Ruler
@@ -187,75 +183,69 @@ export function MeasurementPage() {
                     ))}
                 </AnnotatedImage>
               )}
-              <p className="muted small">
-                {check.markers_found} of 4 markers found
-                {check.scale_px_per_cm ? ` · ${check.scale_px_per_cm.toFixed(1)} px/cm` : ''}
-              </p>
+              <p className="muted small">{tr('{markers_found} of 4 markers found{x}', { markers_found: check.markers_found, x: check.scale_px_per_cm ? ` ${tr('· {x} px/cm', { x: check.scale_px_per_cm.toFixed(1) })}` : '' })}</p>
             </>
           )}
         </Card>
       </div>
 
       {check && (
-        <Card title={`Against the size chart (${check.size})`}>
+        <Card title={tr('Against the size chart ({size})', { size: check.size })}>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Point</th>
-                  <th className="num">Measured</th>
-                  <th className="num">Spec</th>
-                  <th className="num">Difference</th>
-                  <th className="num">Tolerance</th>
-                  <th>Edges</th>
-                  <th>Result</th>
+                  <th>{tr('Point')}</th>
+                  <th className="num">{tr('Measured')}</th>
+                  <th className="num">{tr('Spec')}</th>
+                  <th className="num">{tr('Difference')}</th>
+                  <th className="num">{tr('Tolerance')}</th>
+                  <th>{tr('Edges')}</th>
+                  <th>{tr('Result')}</th>
                 </tr>
               </thead>
               <tbody>
                 {check.measurements.map((m) => (
                   <tr key={m.point}>
-                    <td>{POINT_LABELS[m.point] ?? m.point}</td>
+                    <td>{tr(POINT_LABELS[m.point] ?? m.point)}</td>
                     <td className="num">{m.value_cm !== null ? `${m.value_cm.toFixed(1)}${m.uncertainty_cm ? ` ± ${m.uncertainty_cm.toFixed(1)}` : ''} cm` : '—'}</td>
                     <td className="num">{m.spec_cm.toFixed(1)} cm</td>
                     <td className="num">{m.diff_cm !== null ? `${m.diff_cm > 0 ? '+' : ''}${m.diff_cm.toFixed(1)} cm` : '—'}</td>
                     <td className="num">±{m.tolerance_cm.toFixed(1)} cm</td>
                     <td className="small muted">
-                      {m.snapped ? `${m.snapped.filter(Boolean).length} of 2 snapped` : '—'}
+                      {m.snapped ? tr('{n} of 2 snapped', { n: m.snapped.filter(Boolean).length }) : '—'}
                       {m.gemini_cm != null && m.value_cm != null && Math.abs(m.gemini_cm - m.value_cm) >= 0.1
-                        ? ` (moved ${(m.value_cm - m.gemini_cm > 0 ? '+' : '') + (m.value_cm - m.gemini_cm).toFixed(1)} cm)`
+                        ? ` ${tr('(moved {x} cm)', { x: (m.value_cm - m.gemini_cm > 0 ? '+' : '') + (m.value_cm - m.gemini_cm).toFixed(1) })}`
                         : ''}
                     </td>
-                    <td>{m.too_close ? <Pill tone="check">Too close to call</Pill> : <Verdict value={m.result} />}</td>
+                    <td>{m.too_close ? <Pill tone="check">{tr('Too close to call')}</Pill> : <Verdict value={m.result} />}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {check.notes && <p className="explain">{check.notes}</p>}
-          <p className="muted small">
-            ± is the 95% band from how sharp each edge is and how well the mat markers fit. Each end is moved to the garment's edge when one is clear. When the band crosses a
-            tolerance limit, a person measures that point.
-          </p>
+          <p className="muted small">{tr("± is the 95% band from how sharp each edge is and how well the mat markers fit. Each end is moved to the garment's edge when one is clear. When the band crosses a tolerance limit, a person measures that point.")}</p>
         </Card>
       )}
 
-      <Card title="Batches" aside={<SourceBadge source={batchSource} />}>
+      <Card title={tr('Batches')} aside={<SourceBadge source={batchSource} />}>
         <div className="stats">
-          <Stat label="Pieces measured" value={measured} />
-          <Stat label="Pass rate" value={measured ? pct(passed / measured) : '—'} tone={measured && passed / measured < PASS_THRESHOLD ? 'fail' : 'pass'} />
-          <Stat label="Waiting for a decision" value={batches.filter((b) => b.ship_decision === 'pending').length} tone="check" />
+          <Stat label={tr('Pieces measured')} value={measured} />
+          <Stat label={tr('Pass rate')} value={measured ? pct(passed / measured) : '—'} tone={measured && passed / measured < PASS_THRESHOLD ? 'fail' : 'pass'} />
+          <Stat label={tr('Waiting for a decision')} value={batches.filter((b) => b.ship_decision === 'pending').length} tone="check" />
         </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Batch</th>
-                <th>Line</th>
-                <th>Size</th>
-                <th className="num">Pass rate</th>
-                <th>Out of tolerance</th>
-                <th>Check</th>
-                <th>Decision</th>
+                <th>{tr('Batch')}</th>
+                <th>{tr('Line')}</th>
+                <th>{tr('Size')}</th>
+                <th className="num">{tr('Pass rate')}</th>
+                <th>{tr('Out of tolerance')}</th>
+                <th>{tr('Check')}</th>
+                <th>{tr('Decision')}</th>
               </tr>
             </thead>
             <tbody>
@@ -273,7 +263,7 @@ export function MeasurementPage() {
                     </span>
                   </td>
                   <td className="small">
-                    {b.failed_points.map((f) => `${POINT_LABELS[f.point] ?? f.point} ${f.worst_cm} cm (spec ${f.spec_cm} ±${f.tolerance_cm})`).join('; ') || '—'}
+                    {b.failed_points.map((f) => `${tr(POINT_LABELS[f.point] ?? f.point)} ${f.worst_cm} cm (${tr('spec {x}', { x: f.spec_cm })} ±${f.tolerance_cm})`).join('; ') || '—'}
                   </td>
                   <td>
                     <Verdict value={b.status} />
@@ -282,21 +272,17 @@ export function MeasurementPage() {
                     {b.status === 'measuring' ? (
                       <span className="small muted">
                         {b.aql
-                          ? `Check ${b.aql.more_to_check} more (AQL: ${b.majors ?? 0} major, ${b.minors ?? 0} minor)`
-                          : `${b.pieces_measured} of ${b.sample_size ?? 5} measured`}
+                          ? tr('Check {more_to_check} more (AQL: {x} major, {x2} minor)', { more_to_check: b.aql.more_to_check, x: b.majors ?? 0, x2: b.minors ?? 0 })
+                          : tr('{pieces_measured} of {x} measured', { pieces_measured: b.pieces_measured, x: b.sample_size ?? 5 })}
                       </span>
                     ) : b.ship_decision === 'pending' && canDecide ? (
                       <div className="row">
-                        <button className="btn btn-sm btn-success" onClick={() => void decide(b, 'ship')}>
-                          Ship
-                        </button>
-                        <button className="btn btn-sm btn-danger" onClick={() => void decide(b, 'hold')}>
-                          Hold
-                        </button>
+                        <button className="btn btn-sm btn-success" onClick={() => void decide(b, 'ship')}>{tr('Ship')}</button>
+                        <button className="btn btn-sm btn-danger" onClick={() => void decide(b, 'hold')}>{tr('Hold')}</button>
                       </div>
                     ) : (
                       <Pill tone={b.ship_decision === 'ship' ? 'pass' : b.ship_decision === 'hold' ? 'fail' : 'check'}>
-                        {b.ship_decision === 'pending' ? 'Manager decides' : b.ship_decision === 'ship' ? 'Ship' : 'Hold'}
+                        {b.ship_decision === 'pending' ? tr('Manager decides') : b.ship_decision === 'ship' ? tr('Ship') : tr('Hold')}
                       </Pill>
                     )}
                   </td>
@@ -305,10 +291,7 @@ export function MeasurementPage() {
             </tbody>
           </table>
         </div>
-        <p className="muted small">
-          A batch passes when at least {pct(PASS_THRESHOLD, 0)} of its pieces are within tolerance on every point, or, when it has a lot size, by AQL (ISO 2859-1, level II, 2.5
-          major / 4.0 minor): rejected as soon as a count reaches the reject number, accepted once the sample is done.
-        </p>
+        <p className="muted small">{tr('A batch passes when at least {x} of its pieces are within tolerance on every point, or, when it has a lot size, by AQL (ISO 2859-1, level II, 2.5 major / 4.0 minor): rejected as soon as a count reaches the reject number, accepted once the sample is done.', { x: pct(PASS_THRESHOLD, 0) })}</p>
       </Card>
     </>
   )

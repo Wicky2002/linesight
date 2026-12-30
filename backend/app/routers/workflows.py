@@ -15,7 +15,7 @@ POST /workflows/run-due        run the scheduled workflows whose time has come, 
 from __future__ import annotations
 
 import secrets
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -39,6 +39,7 @@ Readers = Annotated[User, Depends(require("manager", "supervisor"))]
 
 class DraftRequest(BaseModel):
     request: str = Field(..., min_length=3, max_length=1000, examples=["If defects go above 3%, alert the supervisor"])
+    language: Literal["en", "si", "ta"] = Field("en", description="Language of the draft's name and description")
 
 
 class DayRequest(BaseModel):
@@ -76,7 +77,7 @@ def create_draft(body: DraftRequest, store: StoreDep, user: Managers) -> dict:
             },
         )
     try:
-        draft = draft_workflow(body.request, store)
+        draft = draft_workflow(body.request, store, body.language)
     except WorkflowRejected as exc:
         audit.record(
             store,

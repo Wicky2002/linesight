@@ -1,3 +1,4 @@
+import { useTr } from '../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { errorMessage, type Source } from '../api/client'
@@ -11,6 +12,7 @@ import { LineSelect, StyleSelect } from '../components/pickers'
 const FPS_OPTIONS = [1, 2, 5]
 
 export function TimeStudyPage() {
+  const tr = useTr()
   const [video, setVideo] = useState<File | null>(null)
   const [styleId, setStyleId] = useState('ST-1042')
   const [ops, setOps] = useState<Operation[]>([])
@@ -95,19 +97,19 @@ export function TimeStudyPage() {
 
   return (
     <>
-      <PageHeader title="Time study" subtitle="Film one operation for 1–2 minutes. Gemini times every cycle and works out the SMV." />
+      <PageHeader title={tr('Time study')} subtitle={tr('Film one operation for 1–2 minutes. Gemini times every cycle and works out the SMV.')} />
 
       <div className="grid grid-2">
-        <Card title="1. Video">
+        <Card title={tr('1. Video')}>
           <form className="form" onSubmit={submit}>
-            <FileField label="Video of one operation (no faces)" accept="video/*" file={video} onChange={setVideo} />
+            <FileField label={tr('Video of one operation (no faces)')} accept="video/*" file={video} onChange={setVideo} />
             <div className="form-row">
               <label>
-                <span className="field-label">Style</span>
+                <span className="field-label">{tr('Style')}</span>
                 <StyleSelect value={styleId} onChange={setStyleId} />
               </label>
               <label>
-                <span className="field-label">Operation</span>
+                <span className="field-label">{tr('Operation')}</span>
                 <select value={operationId} onChange={(e) => setOperationId(e.target.value)}>
                   {ops.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -117,60 +119,58 @@ export function TimeStudyPage() {
                 </select>
               </label>
               <label>
-                <span className="field-label">Line</span>
+                <span className="field-label">{tr('Line')}</span>
                 <LineSelect value={lineId} onChange={setLineId} />
               </label>
             </div>
             <div className="form-row">
               <label>
-                <span className="field-label">Frames per second</span>
+                <span className="field-label">{tr('Frames per second')}</span>
                 <select value={fps} onChange={(e) => setFps(Number(e.target.value))}>
                   {FPS_OPTIONS.map((f) => (
                     <option key={f} value={f}>
-                      {f} fps{f === 2 ? ' (default)' : ''}
+                      {f} fps{f === 2 ? ` ${tr('(default)')}` : ''}
                     </option>
                   ))}
                 </select>
-                <span className="field-hint">Higher is more precise but slower.</span>
+                <span className="field-hint">{tr('Higher is more precise but slower.')}</span>
               </label>
               <label>
-                <span className="field-label">Rating %</span>
+                <span className="field-label">{tr('Rating %')}</span>
                 <input type="number" min={50} max={150} value={ratingPct} onChange={(e) => setRatingPct(Number(e.target.value))} />
               </label>
               <label>
-                <span className="field-label">Allowances %</span>
+                <span className="field-label">{tr('Allowances %')}</span>
                 <input type="number" min={0} max={50} value={allowancePct} onChange={(e) => setAllowancePct(Number(e.target.value))} />
               </label>
             </div>
             <div className="row">
               <button className="btn btn-primary" disabled={!video || busy}>
-                {busy ? 'Timing…' : 'Time this video'}
+                {busy ? tr('Timing…') : tr('Time this video')}
               </button>
-              {busy && <Spinner label="Gemini is watching the video" />}
+              {busy && <Spinner label={tr('Gemini is watching the video')} />}
             </div>
             <ErrorNote error={error} />
           </form>
         </Card>
 
-        <Card title="2. Result" aside={<SourceBadge source={source} />}>
-          {!study && <p className="empty">Upload a video to see each cycle and the SMV.</p>}
+        <Card title={tr('2. Result')} aside={<SourceBadge source={source} />}>
+          {!study && <p className="empty">{tr('Upload a video to see each cycle and the SMV.')}</p>}
           {study && (
             <>
-              {study.check_by_hand && <p className="notice">Gemini wasn't sure about this video. Check the cycles by hand before using the SMV.</p>}
+              {study.check_by_hand && <p className="notice">{tr("Gemini wasn't sure about this video. Check the cycles by hand before using the SMV.")}</p>}
               <div className="stats">
                 <Stat
                   label="SMV"
                   value={`${study.smv.toFixed(2)} min`}
-                  hint={currentSmv !== undefined ? `${opName(study.operation_id)} · was ${currentSmv.toFixed(2)}` : opName(study.operation_id)}
+                  hint={currentSmv !== undefined ? tr('{x} · was {x2}', { x: opName(study.operation_id), x2: currentSmv.toFixed(2) }) : opName(study.operation_id)}
                 />
-                <Stat label="Cycles used" value={`${kept.length} / ${study.cycles.length}`} hint={`median ${study.median_cycle_s.toFixed(1)} s`} />
-                <Stat label="Observed time" value={`${(study.observed_min * 60).toFixed(2)} s`} hint={`${study.observed_min.toFixed(3)} min`} />
-                <Stat label="Unusual cycles" value={flagged.length} tone={flagged.length ? 'check' : undefined} hint={`${Math.round(study.confidence * 100)}% confidence`} />
+                <Stat label={tr('Cycles used')} value={`${kept.length} / ${study.cycles.length}`} hint={tr('median {x} s', { x: study.median_cycle_s.toFixed(1) })} />
+                <Stat label={tr('Observed time')} value={`${(study.observed_min * 60).toFixed(2)} s`} hint={`${study.observed_min.toFixed(3)} min`} />
+                <Stat label={tr('Unusual cycles')} value={flagged.length} tone={flagged.length ? 'check' : undefined} hint={tr('{x}% confidence', { x: Math.round(study.confidence * 100) })} />
               </div>
               <div className="row">
-                <label className="row small">
-                  Rating %
-                  <input
+                <label className="row small">{tr('Rating %')}<input
                     type="number"
                     style={{ width: 80 }}
                     value={Math.round(study.rating * 100)}
@@ -178,9 +178,7 @@ export function TimeStudyPage() {
                     onChange={(e) => void update({ rating: Number(e.target.value) / 100 })}
                   />
                 </label>
-                <label className="row small">
-                  Allowances %
-                  <input
+                <label className="row small">{tr('Allowances %')}<input
                     type="number"
                     style={{ width: 80 }}
                     value={Math.round(study.allowance * 100)}
@@ -188,7 +186,7 @@ export function TimeStudyPage() {
                     onChange={(e) => void update({ allowance: Number(e.target.value) / 100 })}
                   />
                 </label>
-                {updating && <Spinner label="Recalculating" />}
+                {updating && <Spinner label={tr('Recalculating')} />}
               </div>
               {source === 'api' && <VoiceReview study={study} apply={update} />}
               {study.notes && <p className="explain">{study.notes}</p>}
@@ -198,15 +196,15 @@ export function TimeStudyPage() {
       </div>
 
       {study && (
-        <Card title="Cycles" aside={<Link to="/line-planning">Use in line planning →</Link>}>
-          <p className="card-sub">Each cycle's time against the median · unusual cycles in red, ignored ones left out</p>
+        <Card title={tr('Cycles')} aside={<Link to="/line-planning">{tr('Use in line planning →')}</Link>}>
+          <p className="card-sub">{tr("Each cycle's time against the median · unusual cycles in red, ignored ones left out")}</p>
           <ColumnChart
             labels={study.cycles.map((c) => `#${c.index}`)}
-            fullLabels={study.cycles.map((c) => `Cycle ${c.index}${c.flag ? ` (${c.flag})` : ''}${c.excluded ? ' · ignored' : ''}`)}
-            series={[{ id: 'cycle', name: 'Cycle time', color: 'var(--series-1)', values: study.cycles.map((c) => (c.excluded ? null : c.duration_s)) }]}
+            fullLabels={study.cycles.map((c) => `${tr('Cycle {n}', { n: c.index })}${c.flag ? ` (${c.flag === 'slow' ? tr('slow') : tr('fast')})` : ''}${c.excluded ? ` ${tr('· ignored')}` : ''}`)}
+            series={[{ id: 'cycle', name: tr('Cycle time'), color: 'var(--series-1)', values: study.cycles.map((c) => (c.excluded ? null : c.duration_s)) }]}
             height={160}
             unit=" s"
-            refLine={{ value: Math.round(study.median_cycle_s * 10) / 10, label: `Median ${study.median_cycle_s.toFixed(1)} s` }}
+            refLine={{ value: Math.round(study.median_cycle_s * 10) / 10, label: tr('Median {x} s', { x: study.median_cycle_s.toFixed(1) }) }}
             highlight={(_, i) => Boolean(study.cycles[i].flag)}
           />
           <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
@@ -214,12 +212,12 @@ export function TimeStudyPage() {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th className="num">Start</th>
-                  <th className="num">End</th>
-                  <th className="num">Time</th>
-                  <th>Work elements</th>
-                  <th>Flag</th>
-                  <th>Use</th>
+                  <th className="num">{tr('Start')}</th>
+                  <th className="num">{tr('End')}</th>
+                  <th className="num">{tr('Time')}</th>
+                  <th>{tr('Work elements')}</th>
+                  <th>{tr('Flag')}</th>
+                  <th>{tr('Use')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -235,13 +233,13 @@ export function TimeStudyPage() {
                     <td>
                       {c.flag && (
                         <span title={c.flag_reason ?? undefined}>
-                          <Pill tone="check">{c.flag === 'slow' ? 'Slow' : 'Fast'}</Pill>
+                          <Pill tone="check">{c.flag === 'slow' ? tr('Slow') : tr('Fast')}</Pill>
                         </span>
                       )}
                     </td>
                     <td>
                       <button className="btn btn-sm" disabled={updating} onClick={() => toggle(c.index)}>
-                        {c.excluded ? 'Include' : 'Ignore'}
+                        {c.excluded ? tr('Include') : tr('Ignore')}
                       </button>
                     </td>
                   </tr>
@@ -249,7 +247,7 @@ export function TimeStudyPage() {
               </tbody>
             </table>
           </div>
-          <p className="muted small">Unusual = more than 25% away from the median cycle. Ignored cycles don't count towards the SMV.</p>
+          <p className="muted small">{tr("Unusual = more than 25% away from the median cycle. Ignored cycles don't count towards the SMV.")}</p>
         </Card>
       )}
     </>

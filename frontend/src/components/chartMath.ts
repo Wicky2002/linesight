@@ -1,5 +1,7 @@
 /** Pure helpers for the charts (kept apart so they can be unit tested). */
 
+import { dateLocale } from '../i18n'
+
 /** 0 and 3–5 round steps up to at least `max`: 0, 20, 40, 60. */
 export function niceTicks(max: number, count = 4, integer = false): number[] {
   if (!(max > 0)) return [0, 1]
@@ -30,7 +32,7 @@ export function delta(cur: number | null | undefined, prev: number | null | unde
 /** "2026-12-09" → "9 Dec" (short) or "Tue 9 Dec" (long). */
 export function dayLabel(iso: string, long = false): string {
   const d = new Date(`${iso}T00:00:00`)
-  return d.toLocaleDateString('en-GB', long ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString(dateLocale() ?? 'en-GB', long ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' })
 }
 
 /** Categorical slots, fixed order. Lines get them by id so a filter never repaints a line. */

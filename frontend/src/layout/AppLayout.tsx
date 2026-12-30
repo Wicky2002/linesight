@@ -1,11 +1,14 @@
+import { useTr } from '../i18n'
 import { NavLink, Navigate, Outlet } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { ROLE_LABELS } from '../auth/roles'
 import { visibleNav, type NavItem } from '../nav'
+import { LanguageSwitch } from './LanguageSwitch'
 import { ThemeSwitch } from './ThemeSwitch'
 import { Logo } from '../components/icons'
 
 export function AppLayout() {
+  const tr = useTr()
   const { user, demoMode, signOut } = useAuth()
   if (!user) return <Navigate to="/login" replace />
 
@@ -19,13 +22,13 @@ export function AppLayout() {
           <Logo />
           LineSight
         </div>
-        <nav aria-label="Main">
+        <nav aria-label={tr('Main')}>
           {[...groups].map(([group, items]) => (
             <div key={group} className="nav-group">
-              <div className="nav-group-label">{group}</div>
+              <div className="nav-group-label">{tr(group)}</div>
               {items.map((item) => (
                 <NavLink key={item.path} to={item.path} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  {item.label}
+                  {tr(item.label)}
                 </NavLink>
               ))}
             </div>
@@ -34,16 +37,15 @@ export function AppLayout() {
       </aside>
       <div className="main">
         <header className="topbar">
-          {demoMode && <span className="pill pill-check">Demo login</span>}
+          {demoMode && <span className="pill pill-check">{tr('Demo login')}</span>}
           <span className="spacer" />
+          <LanguageSwitch />
           <ThemeSwitch />
           <span className="user">
             <strong>{user.displayName}</strong>
-            <span className="muted"> · {user.role ? ROLE_LABELS[user.role] : 'No role'}</span>
+            <span className="muted"> · {user.role ? tr(ROLE_LABELS[user.role]) : tr('No role')}</span>
           </span>
-          <button className="btn btn-ghost" onClick={() => void signOut()}>
-            Sign out
-          </button>
+          <button className="btn btn-ghost" onClick={() => void signOut()}>{tr('Sign out')}</button>
         </header>
         <main className="content">
           <Outlet />

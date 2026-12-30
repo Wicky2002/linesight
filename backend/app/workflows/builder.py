@@ -71,8 +71,16 @@ Rules:
 - "When a new style starts, schedule time studies within N days" -> event style.started,
   action schedule_time_studies with days N and to_role engineer.
 - Include every action the request asks for; `actions` is empty only when all of it is unsupported.
-- Write `name` (max 6 words), `description` (one sentence) and `unsupported` in plain English.
+- Write `name` (max 6 words), `description` (one sentence) and `unsupported` in {written_in}.
 """
+
+
+# What the manager reads back. The request itself may be in any of these, whatever the choice here.
+WRITTEN_IN = {
+    "en": "plain English",
+    "si": "plain, everyday Sinhala, in Sinhala script (keep line ids and words like SMV as they are)",
+    "ta": "plain, everyday Tamil, in Tamil script (keep line ids and words like SMV as they are)",
+}
 
 
 class WorkflowRejected(ValueError):
@@ -110,13 +118,13 @@ def _ask(request: str, system: str) -> Workflow:
     return Workflow.model_validate(data.get("workflow") or {})
 
 
-def draft_workflow(request: str, store: Store) -> Draft:
+def draft_workflow(request: str, store: Store, language: str = "en") -> Draft:
     request = request.strip()
     if not request:
         raise WorkflowRejected("Type what you want the workflow to do.")
     lines = store.query("lines")
     lines_text = ", ".join(f"{ln['id']} ({ln['name']})" for ln in lines) or "none set up"
-    system = SYSTEM.format(tools=_tools_text(), lines=lines_text)
+    system = SYSTEM.format(tools=_tools_text(), lines=lines_text, written_in=WRITTEN_IN[language])
 
     try:
         wf = _ask(request, system)

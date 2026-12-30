@@ -1,3 +1,4 @@
+import { useTr } from '../i18n'
 import { useEffect, useState } from 'react'
 import { errorMessage, type Source } from '../api/client'
 import { Card, ErrorNote, HBars, PageHeader, Pill, SourceBadge, Spinner, Stat } from '../components/ui'
@@ -6,6 +7,7 @@ import { decidePlan, getStyleOperations, planLine, type LinePlan, type Operation
 import { LineSelect, StyleSelect } from '../components/pickers'
 
 export function LinePlanningPage() {
+  const tr = useTr()
   const [styleId, setStyleId] = useState('ST-1042')
   const [lineId, setLineId] = useState('L1')
   const [ops, setOps] = useState<Operation[]>([])
@@ -53,26 +55,26 @@ export function LinePlanningPage() {
 
   return (
     <>
-      <PageHeader title="Line planning" subtitle="Share operations between workers so no one becomes the bottleneck." />
+      <PageHeader title={tr('Line planning')} subtitle={tr('Share operations between workers so no one becomes the bottleneck.')} />
 
-      <Card title="Operations">
+      <Card title={tr('Operations')}>
         <div className="form-row" style={{ marginBottom: '0.75rem' }}>
           <label>
-            <span className="field-label">Style</span>
+            <span className="field-label">{tr('Style')}</span>
             <StyleSelect value={styleId} onChange={setStyleId} />
           </label>
           <label>
-            <span className="field-label">Line</span>
+            <span className="field-label">{tr('Line')}</span>
             <LineSelect value={lineId} onChange={setLineId} />
           </label>
           <label>
-            <span className="field-label">Workers</span>
+            <span className="field-label">{tr('Workers')}</span>
             <input type="number" min={1} max={60} value={workers} onChange={(e) => setWorkers(Number(e.target.value))} />
           </label>
           <div className="stat">
-            <div className="stat-label">Total SMV</div>
+            <div className="stat-label">{tr('Total SMV')}</div>
             <div className="stat-value">{total.toFixed(2)}</div>
-            <div className="stat-hint">ideal {(total / Math.max(workers, 1)).toFixed(2)} min / worker</div>
+            <div className="stat-hint">{tr('ideal {x} min / worker', { x: (total / Math.max(workers, 1)).toFixed(2) })}</div>
           </div>
         </div>
         <div className="table-wrap">
@@ -80,9 +82,9 @@ export function LinePlanningPage() {
             <thead>
               <tr>
                 <th>#</th>
-                <th>Operation</th>
-                <th>Machine</th>
-                <th className="num">SMV (min)</th>
+                <th>{tr('Operation')}</th>
+                <th>{tr('Machine')}</th>
+                <th className="num">{tr('SMV (min)')}</th>
               </tr>
             </thead>
             <tbody>
@@ -96,7 +98,7 @@ export function LinePlanningPage() {
                       type="number"
                       step="0.01"
                       min={0}
-                      aria-label={`SMV for ${o.name}`}
+                      aria-label={tr('SMV for {name}', { name: o.name })}
                       style={{ width: 90, textAlign: 'right' }}
                       value={o.smv}
                       onChange={(e) => setOps(ops.map((x, j) => (j === i ? { ...x, smv: Number(e.target.value) } : x)))}
@@ -109,9 +111,9 @@ export function LinePlanningPage() {
         </div>
         <div className="row" style={{ marginTop: '0.75rem' }}>
           <button className="btn btn-primary" onClick={() => void run()} disabled={busy || ops.length === 0}>
-            {busy ? 'Planning…' : 'Balance the line'}
+            {busy ? tr('Planning…') : tr('Balance the line')}
           </button>
-          {busy && <Spinner label="OR-Tools is sharing the work" />}
+          {busy && <Spinner label={tr('OR-Tools is sharing the work')} />}
         </div>
         <ErrorNote error={error} />
       </Card>
@@ -119,23 +121,23 @@ export function LinePlanningPage() {
       {plan && (
         <>
           <div className="stats">
-            <Stat label="Line efficiency" value={pct(plan.after.efficiency)} tone="pass" hint={`was ${pct(plan.before.efficiency)}`} />
+            <Stat label={tr('Line efficiency')} value={pct(plan.after.efficiency)} tone="pass" hint={tr('was {x}', { x: pct(plan.before.efficiency) })} />
             <Stat
-              label="Polos per hour"
+              label={tr('Polos per hour')}
               value={plan.after.pieces_per_hour.toFixed(1)}
               tone="pass"
-              hint={`was ${plan.before.pieces_per_hour.toFixed(1)} (+${pct(plan.after.pieces_per_hour / plan.before.pieces_per_hour - 1, 0)})`}
+              hint={tr('was {x} (+{x2})', { x: plan.before.pieces_per_hour.toFixed(1), x2: pct(plan.after.pieces_per_hour / plan.before.pieces_per_hour - 1, 0) })}
             />
             <Stat
-              label="Slowest station now"
+              label={tr('Slowest station now')}
               value={`${plan.after.cycle_time_min.toFixed(2)} min`}
               hint={names[plan.after.bottleneck_operation_id] ?? plan.after.bottleneck_operation_id}
             />
-            <Stat label="Bottleneck before" value={`${plan.before.cycle_time_min.toFixed(2)} min`} hint={`Station ${plan.before.bottleneck_station}`} tone="fail" />
+            <Stat label={tr('Bottleneck before')} value={`${plan.before.cycle_time_min.toFixed(2)} min`} hint={tr('Station {bottleneck_station}', { bottleneck_station: plan.before.bottleneck_station })} tone="fail" />
           </div>
 
           <Card
-            title="What changes"
+            title={tr('What changes')}
             aside={
               <div className="row">
                 <SourceBadge source={source} />
@@ -148,12 +150,8 @@ export function LinePlanningPage() {
             </p>
             {plan.status === 'draft' && (
               <div className="row" style={{ marginTop: '0.75rem' }}>
-                <button className="btn btn-success" onClick={() => void decide('approve')}>
-                  Approve plan
-                </button>
-                <button className="btn btn-danger" onClick={() => void decide('reject')}>
-                  Reject
-                </button>
+                <button className="btn btn-success" onClick={() => void decide('approve')}>{tr('Approve plan')}</button>
+                <button className="btn btn-danger" onClick={() => void decide('reject')}>{tr('Reject')}</button>
               </div>
             )}
           </Card>
@@ -161,14 +159,14 @@ export function LinePlanningPage() {
           <div className="grid grid-2">
             {/* one scale for both, so the shorter bottleneck is visible */}
             <PlanCard
-              title="Before"
+              title={tr('Before')}
               side={plan.before}
               names={names}
               ideal={plan.total_smv / plan.workers}
               max={Math.max(plan.before.cycle_time_min, plan.after.cycle_time_min) * 1.1}
             />
             <PlanCard
-              title="After"
+              title={tr('After')}
               side={plan.after}
               names={names}
               ideal={plan.total_smv / plan.workers}
@@ -182,19 +180,21 @@ export function LinePlanningPage() {
 }
 
 function PlanStatus({ status }: { status: LinePlan['status'] }) {
-  if (status === 'approved') return <Pill tone="pass">Approved</Pill>
-  if (status === 'rejected') return <Pill tone="fail">Rejected</Pill>
-  return <Pill tone="info">Draft</Pill>
+  const tr = useTr()
+  if (status === 'approved') return <Pill tone="pass">{tr('Approved')}</Pill>
+  if (status === 'rejected') return <Pill tone="fail">{tr('Rejected')}</Pill>
+  return <Pill tone="info">{tr('Draft')}</Pill>
 }
 
 function PlanCard({ title, side, names, ideal, max }: { title: string; side: PlanSide; names: Record<string, string>; ideal: number; max: number }) {
+  const tr = useTr()
   return (
-    <Card title={title} aside={<span className="muted small">cycle {side.cycle_time_min.toFixed(2)} min</span>}>
+    <Card title={title} aside={<span className="muted small">{tr('cycle {x} min', { x: side.cycle_time_min.toFixed(2) })}</span>}>
       <HBars
         unit=" min"
         max={Math.max(max, ideal * 1.1)}
         target={ideal}
-        targetLabel="Ideal load per worker"
+        targetLabel={tr('Ideal load per worker')}
         bars={side.assignments.map((a) => ({
           label: `S${a.station}: ${a.operation_ids.map((id) => names[id] ?? id).join(', ')}`,
           value: a.load_min,
