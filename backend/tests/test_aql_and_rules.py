@@ -217,9 +217,9 @@ def test_snapping_fixes_points_placed_a_centimetre_off() -> None:
         assert m.length_cm == pytest.approx(POLO[name], abs=0.4)
         assert m.snapped == (True, True)
         assert 0 < m.uncertainty_cm < 0.8
-    # The sleeve's shoulder end is a seam inside the garment, not an edge: left alone, wider band.
+    # The sleeve's shoulder end is a seam inside the garment, not an edge: that end is left alone, wider band.
     sleeve = got["sleeve_length"]
-    assert sleeve.snapped == (False, False) and sleeve.uncertainty_cm > got["chest_width"].uncertainty_cm
+    assert sleeve.snapped == (False, True) and sleeve.uncertainty_cm > got["chest_width"].uncertainty_cm
 
 
 def test_snap_ignores_a_thin_printed_line() -> None:

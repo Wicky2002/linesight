@@ -171,7 +171,7 @@ One garment photo on the mat. The photo itself is not stored.
 | id | string | `ms_…` |
 | batch_id, style_id, line_id, size, date | string | |
 | result | string | `pass` · `fail` · `check_by_hand` |
-| measurements | array | `{point, value_cm, spec_cm, tolerance_cm, diff_cm, result, confidence, points, uncertainty_cm, snapped, gemini_cm, too_close}`; `points` = two `[y, x]` on 0–1000 of the corrected mat image. `uncertainty_cm` is U at k=2; `too_close` = value ± U crosses a limit, so it is checked by hand |
+| measurements | array | `{point, value_cm, spec_cm, tolerance_cm, diff_cm, result, confidence, points, uncertainty_cm, snapped, gemini_cm, too_close, answers_cm}`; `points` = two `[y, x]` on 0–1000 of the corrected mat image. `uncertainty_cm` is U at k=2; `too_close` = value ± U crosses a limit, so it is checked by hand |
 | severity | string | `none` · `minor` · `major` (for AQL) |
 | visual_defect | bool | the inspector ticked a visual fault |
 | markers_found, mat_quality, scale_px_per_cm | number | from the ArUco mat correction |
