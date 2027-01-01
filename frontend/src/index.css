@@ -15,9 +15,9 @@
   --text: #191919;
   --muted: #666666;
   --faint: #8a8a8a;
-  /* accent (blue ramp 500 / 100) */
-  --accent: #2370cd;
-  --accent-hover: #1b64be;
+  /* accent: the blue of the needle in the logo */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --accent-soft: #eaf2fd;
   /* status: text, soft fill, mark */
   --pass: #006c10;
@@ -139,7 +139,7 @@ code { font-size: 0.85em; background: var(--surface-2); padding: 0.1em 0.35em; b
 .shell { display: flex; min-height: 100vh; }
 .sidebar { width: 216px; flex-shrink: 0; background: var(--sidebar); border-right: 1px solid var(--border); padding: 1rem 0.6rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 650; font-size: 1rem; color: var(--text); padding: 0.1rem 0.6rem 1.25rem; letter-spacing: -0.01em; }
-.brand-lg { font-size: 1.4rem; padding: 0; }
+.brand-lg { padding: 0.25rem 0 0.5rem; }
 .brand-mark { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 0.8rem; }
 .nav-group { margin-bottom: 1.1rem; }
 .nav-group-label { font-size: 0.7rem; font-weight: 600; color: var(--faint); padding: 0 0.6rem 0.3rem; letter-spacing: 0.02em; }
@@ -367,7 +367,8 @@ tr.row-excluded td:last-child { text-decoration: none; }
 
 /* ---------- Icon segmented control (theme) ---------- */
 .segmented-icons button { display: inline-grid; place-items: center; padding: 0.3rem 0.5rem; }
-.logo { flex: none; display: block; }
+.wordmark { display: block; max-width: 100%; height: auto; }
+.wordmark .needle { fill: var(--accent); }
 
 /* ---------- Suggestion chips ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }

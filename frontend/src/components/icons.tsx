@@ -39,15 +39,17 @@ export const UploadIcon = (p: P) => (
   </Svg>
 )
 
-/** LineSight mark: a production line (three stations) under a line of sight. */
-export function Logo({ size = 24 }: { size?: number }) {
+const LETTERS =
+  'M0 0h15.4v39.8h-15.4zM0 45H15.4V70H72.8V84.8H0zM96.9 0h15.6v39.8h-15.6zM96.9 45h15.6v39.8h-15.6zM141.4 39.8V10.5A10 10 0 0 1 158.6 3.6L191.6 39.8H171.2L155.7 24.1V39.8zM213.9 0h14.6v39.8h-14.6zM228.5 45V74.3A10 10 0 0 1 211.3 81.2L178.3 45H198.7L214.2 60.7V45zM141.4 45h14.6v39.8h-14.6zM256.4 39.8V0H331.6V15.2H271.6V39.8zM256.4 45V84.8H331.6V69.6H271.6V45zM281.9 36h47.2v3.8h-47.2zM281.9 45h47.2v3.8h-47.2zM442 0H380.2A24 24 0 0 0 356.2 24V29.6H371.4V24A8.8 8.8 0 0 1 380.2 15.2H442zM430.8 55.2V60.8A8.8 8.8 0 0 1 422 69.6H358.4V84.8H422A24 24 0 0 0 446 60.8V55.2zM472.6 0h15.6v39.8h-15.6zM472.6 45h15.6v39.8h-15.6zM600.6 0H556.6A42.4 42.4 0 0 0 514.3 39.8H529.5A27.2 27.2 0 0 1 556.6 15.2H600.6zM514.3 45A42.4 42.4 0 0 0 556.6 84.8H605.8V45H553.6V48.8H590.6V69.6H556.6A27.2 27.2 0 0 1 529.5 45zM553.6 36h52.2v3.8h-52.2zM633.2 0h15.4v39.8h-15.4zM633.2 45h15.4v39.8h-15.4zM658.8 36H701V0H716.2V39.8H658.8zM658.8 48.8H701V84.8H716.2V45H658.8zM739.2 0H819.2V15.2H786.8V39.8H771.6V15.2H739.2zM771.6 45h15.2v39.8h-15.2z'
+const NEEDLE =
+  'M467 42.4C445.9 37.6 424.8 34.4 402.5 34.4C383.9 34.4 377.7 33 364.1 33C350.4 33 343 37.23 343 42.4C343 47.57 350.4 51.8 364.1 51.8C377.7 51.8 383.9 50.4 402.5 50.4C424.8 50.4 445.9 47.2 467 42.4zM355.6 38.4A4 4 0 0 0 355.6 46.4H377A4 4 0 0 0 377 38.4z'
+
+/** The LineSight name. The middle stroke of the S is a sewing needle, in the accent colour. */
+export function Wordmark({ width = 168 }: { width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="logo">
-      <rect width="24" height="24" rx="6" fill="var(--accent)" />
-      <path d="M5 9.5c2.2-2.6 4.6-3.9 7-3.9s4.8 1.3 7 3.9" stroke="#fff" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-      <rect x="5" y="13" width="3.4" height="5.5" rx="1" fill="#fff" />
-      <rect x="10.3" y="11.5" width="3.4" height="7" rx="1" fill="#fff" />
-      <rect x="15.6" y="14.5" width="3.4" height="4" rx="1" fill="#fff" />
+    <svg width={width} viewBox="0 0 819.2 84.8" role="img" aria-label="LineSight" className="wordmark">
+      <path fill="currentColor" d={LETTERS} />
+      <path className="needle" fillRule="evenodd" d={NEEDLE} />
     </svg>
   )
 }

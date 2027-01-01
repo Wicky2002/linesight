@@ -6,7 +6,7 @@ import { DEMO_USERS, ROLES, ROLE_LABELS, demoLoginTitle } from '../auth/roles'
 import { canOpen, homeFor } from '../nav'
 import { LanguageSwitch } from '../layout/LanguageSwitch'
 import { ErrorNote } from '../components/ui'
-import { Logo } from '../components/icons'
+import { Wordmark } from '../components/icons'
 
 export function LoginPage() {
   const tr = useTr()
@@ -40,8 +40,7 @@ export function LoginPage() {
     <div className="login">
       <div className="login-card card">
         <div className="brand brand-lg">
-          <Logo size={30} />
-          LineSight
+          <Wordmark width={264} />
         </div>
         <LanguageSwitch />
         <p className="muted">{tr('AI helper for garment factories')}</p>

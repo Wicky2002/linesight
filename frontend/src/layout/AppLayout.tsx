@@ -5,7 +5,7 @@ import { ROLE_LABELS } from '../auth/roles'
 import { visibleNav, type NavItem } from '../nav'
 import { LanguageSwitch } from './LanguageSwitch'
 import { ThemeSwitch } from './ThemeSwitch'
-import { Logo } from '../components/icons'
+import { Wordmark } from '../components/icons'
 
 export function AppLayout() {
   const tr = useTr()
@@ -19,8 +19,7 @@ export function AppLayout() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <Logo />
-          LineSight
+          <Wordmark />
         </div>
         <nav aria-label={tr('Main')}>
           {[...groups].map(([group, items]) => (
