@@ -224,6 +224,7 @@ async def measurement_check(
                 "snapped": list(m.snapped) if m else [False, False],
                 "gemini_cm": m.gemini_length_cm if m else None,
                 "too_close": c.name in too_close,
+                "answers_cm": m.answers_cm if m else [],
             }
         )
     reasons = [result.message] if result.status != "ok" else []

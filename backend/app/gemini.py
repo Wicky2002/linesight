@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from functools import lru_cache
 from typing import Any
@@ -35,6 +36,18 @@ BUSY_WAITS_S = (1.0, 2.0, 4.0, 8.0)
 
 # Model that last successfully answered via generate_json (for the audit log).
 last_model_used: str | None = None
+# The same per thread, for callers that ask several times at once.
+_answered = threading.local()
+
+
+def _record(model: str) -> None:
+    global last_model_used
+    last_model_used = _answered.model = model
+
+
+def answered_by() -> str | None:
+    """The model that last answered `generate_json` on this thread."""
+    return getattr(_answered, "model", None)
 
 
 class GeminiError(RuntimeError):
@@ -206,7 +219,6 @@ def generate_json(
     more through Roar AI, without the retries. All of it stays within about `TOTAL_LIMIT_S`.
     `last_model_used` is the model that actually answered, and says so if it came through Roar AI.
     """
-    global last_model_used
     from google.genai import types
 
     primary = model or settings.gemini_model
@@ -228,7 +240,7 @@ def generate_json(
         else:
             main_limit = MAIN_LIMIT_S if has_fallback else TOTAL_LIMIT_S
         response = _call(client, primary, contents, config, started + main_limit, retry_busy=not has_roar)
-        last_model_used = primary
+        _record(primary)
         return _parse_json_response(response)
     except GeminiError:
         raise
@@ -240,7 +252,7 @@ def generate_json(
                 data = roar.generate_json(
                     primary, contents, schema, system, max(deadline - time.monotonic(), MIN_CALL_S)
                 )
-                last_model_used = f"{primary} (Roar AI)"
+                _record(f"{primary} (Roar AI)")
                 return data
             except roar.RoarError as roar_exc:
                 log.warning("Second route to %s failed: %s", primary, roar_exc)
@@ -248,7 +260,7 @@ def generate_json(
             raise GeminiError(f"Gemini call failed: {primary_exc}") from primary_exc
         try:
             response = _call(client, fallback, contents, config, started + TOTAL_LIMIT_S)
-            last_model_used = fallback
+            _record(fallback)
             return _parse_json_response(response)
         except GeminiError:
             raise

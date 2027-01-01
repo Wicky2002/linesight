@@ -44,6 +44,9 @@ class Settings:
     roar_base_url: str = field(default_factory=lambda: os.getenv("ROAR_BASE_URL", "").strip() or ROAR_BASE_URL)
     # Model for the photo quality check; empty = GEMINI_MODEL. Fine stitch faults need a stronger vision model.
     quality_model: str = field(default_factory=lambda: os.getenv("QUALITY_MODEL", ""))
+    # How many times to ask for a garment's points of measure (at once, 1-5). Two answers must agree;
+    # 1 = ask once, as before, with no second opinion.
+    measure_asks: int = field(default_factory=lambda: int(_float("MEASURE_ASKS", 3, 1, 5)))
     # Talk to Gemini over IPv4 only (fixes multi-minute hangs on networks with broken IPv6).
     gemini_force_ipv4: bool = field(default_factory=lambda: os.getenv("GEMINI_FORCE_IPV4", "1") == "1")
     # Same fix for every other connection (Firebase Auth, Firestore, Google sign-in): see app/net.py.

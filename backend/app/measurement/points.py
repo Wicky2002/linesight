@@ -9,12 +9,14 @@ linearly onto the mat's centimetres.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import cv2
 import numpy as np
 
+from app.measurement import plausible
 from app.measurement.mat import DEFAULT_PX_PER_CM, RectifyResult, rectify_mat
 
 Status = Literal["ok", "check_by_hand"]
@@ -29,6 +31,8 @@ POINT_GUIDE: dict[str, str] = {
 }
 MEASUREMENT_NAMES: tuple[str, ...] = ("chest_width", "body_length", "sleeve_length")
 CONFIDENCE_THRESHOLD = 0.5
+# Asked more than once, two answers must be this close for a measurement to count.
+AGREE_CM = 1.5
 
 _PALETTE = [(40, 120, 220), (60, 180, 80), (200, 120, 40), (180, 60, 180)]
 
@@ -83,6 +87,8 @@ class MeasurementResult:
     uncertainty_cm: float | None = None  # expanded, k=2 (about 95%)
     snapped: tuple[bool, bool] = (False, False)  # did each end move to the garment edge
     gemini_length_cm: float | None = None  # before snapping
+    answers_cm: list[float] = field(default_factory=list)  # every answer's length, when asked more than once
+    doubt: str = ""  # why it needs a hand check, in plain words
 
     def px(self, shape: tuple[int, ...]) -> tuple[tuple[int, int], tuple[int, int]]:
         """Endpoints as (x, y) pixels on an image of this shape."""
@@ -102,6 +108,7 @@ class PointsResult:
     message: str
     model: str | None = None
     missing: list[str] = field(default_factory=list)
+    failed: bool = False  # Gemini did not answer at all
 
 
 # Takes the corrected image and the point names, returns Gemini's raw JSON.
@@ -209,27 +216,34 @@ def points_of_measure(
     try:
         raw = caller(rectified_bgr, names)
     except Exception as exc:  # network / API failures → hand check
-        return PointsResult("check_by_hand", [], None, f"Gemini points of measure failed: {exc}")
+        return PointsResult("check_by_hand", [], None, f"Gemini points of measure failed: {exc}", failed=True)
 
     if gemini_caller:
         model = None
     else:
         from app import gemini as gemini_mod
 
-        model = gemini_mod.last_model_used or settings.gemini_model
+        model = gemini_mod.answered_by() or settings.gemini_model
 
     if raw.get("garment_found") is False:
         return PointsResult("check_by_hand", [], None, "No flat garment found on the mat", model, list(names))
 
-    measurements = parse_measurements(raw, names, width_cm, height_cm)
-    annotated = annotate_measurements(rectified_bgr, measurements) if measurements else None
+    return _judge(rectified_bgr, parse_measurements(raw, names, width_cm, height_cm), names, model)
+
+
+def _judge(
+    image_bgr: np.ndarray, measurements: list[MeasurementResult], names: Sequence[str], model: str | None
+) -> PointsResult:
+    """Status, message and marked-up photo for a set of measurements."""
+    annotated = annotate_measurements(image_bgr, measurements) if measurements else None
     missing = [n for n in names if n not in {m.name for m in measurements}]
     if missing:
         msg = f"Could not find: {', '.join(n.replace('_', ' ') for n in missing)}"
         return PointsResult("check_by_hand", measurements, annotated, msg, model, missing)
-    unclear = [m.name for m in measurements if m.status != "ok"]
+    unclear = [m for m in measurements if m.status != "ok"]
     if unclear:
-        msg = f"Not sure about: {', '.join(n.replace('_', ' ') for n in unclear)}"
+        said = [m.name.replace("_", " ") + (f" ({m.doubt})" if m.doubt else "") for m in unclear]
+        msg = f"Not sure about: {', '.join(said)}"
         return PointsResult("check_by_hand", measurements, annotated, msg, model)
     return PointsResult("ok", measurements, annotated, "All points found", model)
 
@@ -248,16 +262,75 @@ def measure_garment(
     *,
     gemini_caller: GeminiCaller | None = None,
     px_per_cm: float | None = None,
+    asks: int | None = None,
 ) -> GarmentMeasureResult:
-    """Full path: correct the mat → Gemini points → cm + annotated image."""
+    """Full path: correct the mat → Gemini points (asked `asks` times at once) → cm + annotated image."""
+    from app.config import settings
+
     mat = rectify_mat(image_bgr, px_per_cm=px_per_cm or DEFAULT_PX_PER_CM)
     if mat.status != "ok" or mat.rectified is None or mat.px_per_cm is None:
         return GarmentMeasureResult(status="check_by_hand", mat=mat, points=None, message=mat.message)
 
-    points = points_of_measure(mat.rectified, mat.px_per_cm, names, gemini_caller=gemini_caller)
-    if points.measurements:
-        refine(points, mat, image_bgr.shape)
+    rectified, scale = mat.rectified, mat.px_per_cm
+
+    def ask(_: int) -> PointsResult:
+        return points_of_measure(rectified, scale, names, gemini_caller=gemini_caller)
+
+    asks = max(1, asks or settings.measure_asks)
+    with ThreadPoolExecutor(asks) as pool:
+        answers = list(pool.map(ask, range(asks)))
+    for a in answers:
+        if a.measurements:
+            refine(a, mat, image_bgr.shape)
+    points = combine(answers, rectified, scale, names)
     return GarmentMeasureResult(status=points.status, mat=mat, points=points, message=points.message)
+
+
+def combine(
+    answers: Sequence[PointsResult], image_bgr: np.ndarray, px_per_cm: float, names: Sequence[str]
+) -> PointsResult:
+    """One result from several answers to the same question.
+
+    Lines that cannot be right are set aside first (plausible.py). Of the rest, the middle answer is
+    used, and it needs a second one within AGREE_CM of it. Otherwise a person measures that point.
+    With a single ask there is no second answer to wait for: only the plausibility check applies.
+    """
+    usable = [a for a in answers if a.measurements]
+    if not usable:
+        return next((a for a in answers if not a.failed), answers[0])
+    h, w = image_bgr.shape[:2]
+    need = min(2, len(answers))
+    mask = plausible.garment_mask(image_bgr)
+    options: dict[str, list[MeasurementResult]] = {n: [] for n in names}
+    for a in usable:
+        wrong = plausible.problems(mask, a.measurements, w / px_per_cm, h / px_per_cm)
+        for m in a.measurements:
+            if m.name in wrong:
+                m.status, m.doubt = "check_by_hand", wrong[m.name]
+            options[m.name].append(m)
+
+    chosen = []
+    for found in options.values():
+        if not found:
+            continue
+        good = sorted((m for m in found if m.status == "ok"), key=lambda m: m.length_cm)
+        pick = good[(len(good) - 1) // 2] if good else found[0]
+        if len(answers) > 1:
+            pick.answers_cm = [m.length_cm for m in found]
+        if good:
+            agree = [m.length_cm for m in good if abs(m.length_cm - pick.length_cm) <= AGREE_CM]
+            if len(agree) < need:
+                pick.status = "check_by_hand"
+                pick.doubt = (
+                    f"answers from {good[0].length_cm} to {good[-1].length_cm} cm"
+                    if len(good) > 1
+                    else "only one usable answer"
+                )
+            elif pick.uncertainty_cm is not None:
+                pick.uncertainty_cm = round(max(pick.uncertainty_cm, max(agree) - min(agree)), 2)
+        chosen.append(pick)
+    models = " + ".join(sorted({a.model for a in usable if a.model})) or None
+    return _judge(image_bgr, chosen, names, models)
 
 
 def refine(points: PointsResult, mat: RectifyResult, photo_shape: tuple[int, ...]) -> None:

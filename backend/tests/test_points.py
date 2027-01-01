@@ -28,7 +28,7 @@ def polo_points_cm(sizes: dict[str, float]) -> dict[str, tuple[tuple[float, floa
     """Known endpoints, (x, y) in mat cm, for a polo centred on the mat."""
     cx, top = W_CM / 2, (H_CM - sizes["body_length"]) / 2
     half = sizes["chest_width"] / 2
-    chest_y, shoulder_y = top + 20.0, top + 3.0
+    chest_y, shoulder_y = top + 20.0, top + 6.0
     return {
         "chest_width": ((cx - half, chest_y), (cx + half, chest_y)),
         "body_length": ((cx - 6, top), (cx - 6, top + sizes["body_length"])),
@@ -73,6 +73,11 @@ def polo_photo(sizes: dict[str, float], tilt: float = 0.06) -> np.ndarray:
     top, bottom = truth["body_length"][0][1], truth["body_length"][1][1]
     body = np.array([[x0, top], [x1, top], [x1, bottom], [x0, bottom]]) * px
     cv2.fillPoly(mat, [body.astype(np.int32)], (70, 90, 160))
+    (_, sy), (cuff, _) = truth["sleeve_length"]
+    for left, right in ((x1 - 1, cuff), (W_CM - cuff, x0 + 1)):
+        cv2.rectangle(
+            mat, (int(left * px), int(sy * px)), (int(right * px), int((sy + 11) * px)), (70, 90, 160), cv2.FILLED
+        )
     h, w = mat.shape[:2]
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
     dst = np.float32([[w * tilt, h * tilt], [w * (1 - tilt / 2), 0], [w, h], [0, h * (1 - tilt)]])
